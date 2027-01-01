@@ -1305,7 +1305,7 @@ function clipEffect(template: ClipTemplate, W: number, H: number, dur: number, f
 }
 
 // Compose a clip from source sections, then apply an optional edit template.
-export async function renderClip(inputPath: string, start: number, end: number, opts: { width?: number; height?: number; layout?: any; template?: any }, outPath: string, onProgress?: ProgressFn): Promise<{ layout: ClipLayout; template: ClipTemplate }> {
+export async function renderClip(inputPath: string, start: number, end: number, opts: { width?: number; height?: number; layout?: any; template?: any; audio?: { level?: boolean; denoise?: boolean } }, outPath: string, onProgress?: ProgressFn): Promise<{ layout: ClipLayout; template: ClipTemplate }> {
   const info = await probeMedia(inputPath);
   const span = Math.max(0.5, end - start);
   const remaining = Math.max(0.5, (info.duration || span) - start);
@@ -1359,13 +1359,19 @@ export async function renderClip(inputPath: string, start: number, end: number, 
   }
   const effect = clipEffect(template, W, H, dur, fps);
   parts.push(`[${prev}]${effect ? `${effect},` : ''}format=yuv420p[vout]`);
-  await runFFmpeg([
+  const audioFilters: string[] = [];
+  if (info.hasAudio) {
+    if (opts.audio?.denoise) audioFilters.push('highpass=f=70', 'afftdn=nr=8:nf=-38');
+    if (opts.audio?.level) audioFilters.push('loudnorm=I=-14:TP=-1.5:LRA=11');
+  }
+  const args = [
     '-ss', String(Math.max(0, start)), '-t', dur.toFixed(3), '-i', inputPath,
     '-filter_complex', parts.join(';'),
     '-map', '[vout]', '-map', '0:a?', '-r', String(fps), '-t', dur.toFixed(3),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', outPath,
-  ], { totalDuration: dur, onProgress });
+    '-c:a', 'aac', '-b:a', '192k', ...(audioFilters.length ? ['-af', audioFilters.join(',')] : []), '-movflags', '+faststart', outPath,
+  ];
+  await runFFmpeg(args, { totalDuration: dur, onProgress });
   return { layout: activeLayout, template };
 }
 
@@ -1376,16 +1382,19 @@ export async function extractAudio(inputPath: string, outPath: string, onProgres
 
 // ---------- Whisper connector ----------
 
-export async function transcribeWithWhisper(mediaPath: string, whisperUrl: string, model: string): Promise<{ text: string; segments: { start: number; end: number; text: string }[]; language?: string; engine: string }> {
+export type WhisperWord = { word: string; start: number; end: number; probability?: number };
+
+export async function transcribeWithWhisper(mediaPath: string, whisperUrl: string, model: string): Promise<{ text: string; segments: { start: number; end: number; text: string; words?: WhisperWord[] }[]; words?: WhisperWord[]; language?: string; engine: string }> {
   if (!whisperUrl) throw new Error('No Whisper endpoint is configured. Add a local OpenAI-compatible Whisper server URL in Settings.');
   const wav = join(TMP_DIR, `whisper_${uid()}.wav`);
   try {
     await runFFmpeg(['-i', mediaPath, '-vn', '-ac', '1', '-ar', '16000', wav]);
     const form = new FormData();
-    form.append('file', new Blob([readFileSync(wav)], { type: 'audio/wav' }), 'audio.wav');
+    form.append('file', new Blob([readFileSync(wav)], { type: 'audio/wav' }), 'audio/wav');
     form.append('model', model || 'whisper-1');
     form.append('response_format', 'verbose_json');
     form.append('timestamp_granularities[]', 'segment');
+    form.append('timestamp_granularities[]', 'word');
     const base = whisperUrl.replace(/\/+$/, '');
     const endpoint = base.endsWith('/transcriptions') ? base : base.endsWith('/v1') ? `${base}/audio/transcriptions` : `${base}/v1/audio/transcriptions`;
     const res = await fetch(endpoint, { method: 'POST', body: form, signal: AbortSignal.timeout(600000) });
@@ -1398,9 +1407,27 @@ export async function transcribeWithWhisper(mediaPath: string, whisperUrl: strin
       const per = 12;
       for (let i = 0; i < words.length; i += per) segments.push({ start: i * 2.5, end: (i + per) * 2.5, text: words.slice(i, i + per).join(' ') });
     }
+    const cleanWord = (w: any): WhisperWord | null => {
+      const word = String(w?.word ?? w?.text ?? '').trim();
+      const start = Number(w?.start);
+      const end = Number(w?.end);
+      if (!word || !Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+      return { word, start: Math.max(0, start), end: Math.max(start + 0.01, end), ...(Number.isFinite(Number(w?.probability)) ? { probability: Number(w.probability) } : {}) };
+    };
+    const words: WhisperWord[] = [];
+    if (Array.isArray(data.words)) {
+      for (const w of data.words) { const c = cleanWord(w); if (c) words.push(c); }
+    }
+    const segs = segments.map((s) => {
+      const sw = Array.isArray(s.words) ? s.words.map(cleanWord).filter(Boolean) as WhisperWord[] : undefined;
+      if (sw?.length && !words.length) words.push(...sw);
+      return { start: Number(s.start || 0), end: Number(s.end || 0), text: String(s.text || '').trim(), ...(sw?.length ? { words: sw } : {}) };
+    }).filter((s) => s.text);
+    words.sort((a, b) => a.start - b.start);
     return {
-      text: data.text || segments.map((s) => s.text).join(' ').trim(),
-      segments: segments.map((s) => ({ start: Number(s.start || 0), end: Number(s.end || 0), text: String(s.text || '').trim() })).filter((s) => s.text),
+      text: data.text || segs.map((s) => s.text).join(' ').trim(),
+      segments: segs,
+      ...(words.length ? { words } : {}),
       language: data.language,
       engine: 'Whisper-compatible endpoint',
     };

@@ -294,7 +294,72 @@ CREATE TABLE IF NOT EXISTS bug_reports (
   started_at TEXT,
   finished_at TEXT
 );
+CREATE TABLE IF NOT EXISTS clipper_game_profiles (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  category TEXT DEFAULT 'game',
+  description TEXT DEFAULT '',
+  config TEXT DEFAULT '{}',
+  builtin INTEGER DEFAULT 0,
+  owner_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS clipper_transcripts (
+  asset_id TEXT PRIMARY KEY,
+  language TEXT DEFAULT '',
+  segments TEXT DEFAULT '[]',
+  words TEXT DEFAULT '[]',
+  engine TEXT DEFAULT '',
+  fingerprint TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS clipper_feedback (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  clip_id TEXT,
+  asset_id TEXT,
+  category TEXT DEFAULT '',
+  verdict TEXT NOT NULL,
+  reason TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS clipper_performance (
+  clip_id TEXT PRIMARY KEY,
+  user_id TEXT,
+  asset_id TEXT,
+  category TEXT DEFAULT '',
+  platform TEXT DEFAULT '',
+  views REAL DEFAULT 0,
+  likes REAL DEFAULT 0,
+  comments REAL DEFAULT 0,
+  shares REAL DEFAULT 0,
+  avg_watch_pct REAL DEFAULT 0,
+  followers_gained REAL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
 `);
+
+// Newer Auto Clipper fields on the existing clips table. CREATE TABLE IF NOT EXISTS does not
+// alter old databases, so add each missing column once at startup.
+const clipColumns = new Set((db.query('PRAGMA table_info(clips)').all() as { name: string }[]).map((c) => c.name));
+const clipAdditions: [string, string][] = [
+  ['classification', "TEXT DEFAULT ''"],
+  ['category', "TEXT DEFAULT ''"],
+  ['summary', "TEXT DEFAULT ''"],
+  ['quote', "TEXT DEFAULT ''"],
+  ['dimensions', "TEXT DEFAULT '{}'"],
+  ['reasons', "TEXT DEFAULT '[]'"],
+  ['evidence', "TEXT DEFAULT '[]'"],
+  ['suggestions', "TEXT DEFAULT '{}'"],
+  ['source', "TEXT DEFAULT ''"],
+  ['favorite', 'INTEGER DEFAULT 0'],
+  ['exported_asset_id', 'TEXT'],
+  ['export_status', "TEXT DEFAULT 'none'"],
+];
+for (const [name, def] of clipAdditions) {
+  if (!clipColumns.has(name)) db.exec(`ALTER TABLE clips ADD COLUMN ${name} ${def}`);
+}
 
 export function getSetting(key: string, fallback = ''): string {
   const row = db.query('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | null;
@@ -303,6 +368,9 @@ export function getSetting(key: string, fallback = ''): string {
 
 export function setSetting(key: string, value: string) {
   db.query('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+}
+export function deleteSetting(key: string) {
+  db.query('DELETE FROM settings WHERE key = ?').run(key);
 }
 
 export function allSettings(): Record<string, string> {

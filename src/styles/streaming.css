@@ -1099,3 +1099,613 @@
   .sl-topbar-sub, .sl-account { display: none; }
   .st-ws-dock-actions .st-mini-btn { padding: 0 4px; }
 }
+
+/* ============================================================
+   MODUS Broadcast Studio — fixed full-window app frame, dock zones,
+   always-visible side & bottom docks, and the Panel Layout editor.
+   Loaded after the original dual-interface rules so it also covers
+   old local layouts that only stored dockOrder / hidden / floating.
+   ============================================================ */
+
+/* Full-window application shell (both OBS Studio Mode and Streamlabs Mode). The page never scrolls:
+   only panel bodies scroll inside their own dock. Full screen uses the same frame at 100vw x 100vh. */
+.streaming-page.page {
+  position: fixed;
+  inset: 0;
+  z-index: 72;
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  padding: 8px;
+  gap: 8px;
+  overflow: hidden;
+  background: #10141a;
+  outline: none;
+}
+.streaming-page.page.mode-streamlabs {
+  padding-left: calc(var(--sl-rail-w) + 12px);
+  gap: 10px;
+  background: #0a0c10;
+}
+.streaming-page.page.is-app-fullscreen { padding: 8px; }
+.streaming-page.page.is-app-fullscreen.mode-streamlabs { padding-left: calc(var(--sl-rail-w) + 12px); }
+.streaming-page > .page-header,
+.streaming-page .st-hidden-file { display: none !important; }
+.streaming-page > .st-obsbar,
+.streaming-page > .sl-topbar,
+.streaming-page > .info-note,
+.streaming-page > .st-statusbar { flex: 0 0 auto; }
+.streaming-page > .st-obsbar { margin: 0; }
+.streaming-page.mode-obs > .st-obsbar { border-radius: 4px; min-height: 34px; }
+.streaming-page.mode-streamlabs .sl-topbar { margin: 0; flex-wrap: wrap; }
+
+/* Streamlabs rail sits in the fixed frame, above the layout. */
+.streaming-page.mode-streamlabs .sl-rail {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: var(--sl-rail-w);
+  z-index: 45;
+}
+
+/* Main layout: absolutely placed dock columns inside a non-scrolling frame. */
+.streaming-page .st-layout {
+  position: relative;
+  display: block !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0 !important;
+  gap: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  --st-left-w: 252px;
+  --st-right-dock-w: var(--st-right-w, 320px);
+  --st-dock-right-pos: 0px;
+  --st-center-left: calc(var(--st-left-w) + 10px);
+  --st-center-right: calc(var(--st-dock-right-w) + 10px);
+}
+.streaming-page.mode-obs .st-layout {
+  --st-left-w: 252px;
+  --st-right-dock-w: var(--st-right-w, 320px);
+  --st-dock-right-pos: 0px;
+  --st-center-left: calc(var(--st-left-w) + 8px);
+  --st-center-right: calc(var(--st-right-dock-w) + 8px);
+}
+.streaming-page.mode-streamlabs .st-layout {
+  --st-left-w: 232px;
+  --st-right-dock-w: 292px;
+  --st-dock-right-pos: calc(var(--st-right-w, 340px) + 10px);
+  --st-center-left: calc(var(--st-left-w) + 10px);
+  --st-center-right: calc(var(--st-right-w, 340px) + 10px + 292px + 10px);
+}
+.streaming-page.mode-streamlabs.st-right-collapsed .st-layout {
+  --st-dock-right-pos: 0px;
+  --st-center-right: calc(var(--st-right-dock-w) + 10px);
+}
+.streaming-page .st-left,
+.streaming-page .st-right { display: contents !important; }
+
+/* Center column holds the preview and the bottom dock above the bottom edge of the frame. */
+.streaming-page .st-center {
+  display: flex !important;
+  flex-direction: column;
+  gap: 7px;
+  position: absolute;
+  left: var(--st-center-left);
+  right: var(--st-center-right);
+  top: 0;
+  bottom: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  z-index: 2;
+}
+.streaming-page .st-center > .info-note,
+.streaming-page .st-center > .st-live-panel,
+.streaming-page .st-center > .st-result-card {
+  flex: 0 1 auto;
+  order: 0 !important;
+  max-height: 24%;
+  overflow-y: auto;
+  padding: 7px 9px;
+  margin: 0;
+}
+.streaming-page .st-center > .st-live-panel .st-hint { display: none; }
+
+/* Stage: preview takes the free height; nothing extends below the bottom dock. */
+.streaming-page .st-stage {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  min-width: 0;
+  width: auto !important;
+  max-width: none !important;
+  align-self: stretch !important;
+  justify-self: auto !important;
+  order: 0 !important;
+  overflow: hidden;
+  padding: 8px 10px !important;
+  gap: 8px;
+}
+.streaming-page.mode-obs .st-stage,
+.streaming-page.mode-streamlabs .st-stage {
+  border-radius: 6px;
+}
+.streaming-page .st-stage-head,
+.streaming-page .st-stage-bar,
+.streaming-page .st-stage > .st-live-bar { flex: 0 0 auto; }
+.streaming-page .st-stage-bar { flex-wrap: wrap; }
+.streaming-page .st-preview-wrap {
+  width: min(var(--st-preview-w, 100%), 100%, calc((100vh - 580px) * 1.777));
+  max-width: 100%;
+  flex: 0 1 auto;
+  margin: 0 auto;
+  align-self: center;
+}
+.streaming-page .st-stage.is-studio-mode {
+  width: 100% !important;
+  max-width: none !important;
+  align-self: stretch !important;
+  overflow: hidden;
+}
+.streaming-page .st-stage.is-studio-mode .st-preview-wrap {
+  width: 100%;
+  margin: 0;
+  align-self: start;
+  justify-self: stretch;
+  height: auto;
+  min-height: 0;
+}
+/* In Studio Mode the Program canvas has no header row, so a fixed Preview header height plus a matching top margin keeps both 16:9 canvases aligned at every window width. */
+.streaming-page .st-stage.is-studio-mode .st-preview-pane-head { height: 40px; min-height: 40px; flex-wrap: nowrap; overflow: hidden; }
+.streaming-page .st-stage.is-studio-mode .st-preview-pane-head > * { flex-shrink: 0; }
+.streaming-page .st-stage.is-studio-mode .st-preview-pane-head > .truncate { flex: 1 1 auto; min-width: 0; }
+.streaming-page .st-stage.is-studio-mode .st-take-btn { height: 26px; padding: 0 7px; font-size: 10px; }
+.streaming-page .st-stage.is-studio-mode > .st-program-wrap { align-self: start; margin-top: 41px; }
+.streaming-page .st-stage.is-studio-mode .st-preview-pane { min-width: 0; min-height: 0; overflow: hidden; }
+.streaming-page .st-preview-pane .st-preview-pane-head { flex: 0 0 auto; }
+
+/* Side docks: panels stack in their column. Headers stay visible and each panel scrolls its own body. */
+.streaming-page .st-dock-host {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 3px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  z-index: 6;
+}
+.streaming-page .st-dock-host[data-zone="left"] { left: 0; width: var(--st-left-w); }
+.streaming-page .st-dock-host[data-zone="right"] { right: var(--st-dock-right-pos); width: var(--st-right-dock-w); }
+.streaming-page .st-dock-host.is-hidden { display: none !important; }
+.streaming-page .st-dock-host > .st-panel {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden;
+  margin: 0;
+  border-radius: 5px;
+  scrollbar-width: thin;
+}
+.streaming-page.mode-obs .st-dock-host > .st-panel { background: #252b34; border: 1px solid #3c4350; padding: 0 8px 9px; gap: 8px; }
+.streaming-page.mode-streamlabs .st-dock-host > .st-panel { background: var(--sl-panel); border: 1px solid var(--sl-line); border-radius: 7px; padding: 9px; gap: 8px; }
+.streaming-page .st-dock-host > .st-panel > .st-panel-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  flex: 0 0 auto;
+}
+.streaming-page.mode-obs .st-dock-host > .st-panel > .st-panel-head { margin: 0 -8px 0; padding: 6px 8px; min-height: 30px; background: #2d333e; }
+.streaming-page.mode-streamlabs .st-dock-host > .st-panel > .st-panel-head { margin: -9px -9px 0; padding: 7px 9px; background: var(--sl-panel); }
+.streaming-page .st-dock-host.is-primary-dock > .st-panel { min-height: 0; }
+
+/* Bottom dock host overlays the reserved body strip of the bottom dock inside the center column. */
+.streaming-page .st-dock-host[data-zone="bottom"] {
+  display: none;
+  left: var(--st-center-left);
+  right: var(--st-center-right);
+  bottom: 0;
+  width: auto;
+  height: var(--st-dock-h, 300px);
+  padding: 2px 3px 3px;
+  z-index: 9;
+}
+.streaming-page .st-dock-host[data-zone="bottom"].is-bottom-active { display: flex; }
+
+/* Bottom toolbar dock (tabs always visible at the bottom edge of the frame). */
+.streaming-page .st-bottom-dock {
+  flex: 0 0 auto;
+  height: calc(var(--st-dock-h, 300px) + 34px);
+  max-height: 62%;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #2d3442;
+  border-radius: 6px;
+  background: #12161d;
+  overflow: hidden;
+  position: relative;
+  z-index: 3;
+}
+.streaming-page.mode-streamlabs .st-bottom-dock { background: var(--sl-panel); border-color: var(--sl-line); }
+.streaming-page .st-bottom-tabs {
+  flex: 0 0 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  background: #1b202a;
+  border-bottom: 1px solid #303849;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.streaming-page .st-bottom-tabs::-webkit-scrollbar { display: none; }
+.streaming-page.mode-streamlabs .st-bottom-tabs { background: #191c23; border-bottom-color: var(--sl-line); }
+.streaming-page .st-bottom-dock-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  letter-spacing: 0.1em;
+  color: #8e99ac;
+  flex-shrink: 0;
+}
+.streaming-page .st-bottom-tab {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #b5bfd0;
+  font-size: 10.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.streaming-page .st-bottom-tab:hover { color: #fff; background: #28303d; }
+.streaming-page .st-bottom-tab.active { color: #fff; background: #3c2128; border-color: #b33946; }
+.streaming-page.mode-streamlabs .st-bottom-tab.active { background: rgba(47, 224, 180, 0.12); border-color: rgba(47, 224, 180, 0.45); color: #eafffa; }
+.streaming-page .st-bottom-empty { font-size: 10px; color: #7f8b9e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.streaming-page .st-bottom-layout-btn {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid #3c4557;
+  border-radius: 4px;
+  background: #141923;
+  color: #dbe4f2;
+  font-size: 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  position: sticky;
+  right: 0;
+}
+.streaming-page .st-bottom-layout-btn:hover { color: #fff; border-color: #5b6880; }
+.streaming-page .st-bottom-body { flex: 1 1 auto; min-height: 0; }
+
+/* Bottom dock splitter sits on the top edge of the bottom dock. */
+.streaming-page .st-dock-resizer {
+  display: flex !important;
+  position: absolute;
+  left: var(--st-center-left);
+  right: var(--st-center-right);
+  bottom: calc(var(--st-dock-h, 300px) + 34px);
+  height: 9px;
+  z-index: 28;
+  align-items: center;
+  justify-content: center;
+  cursor: row-resize;
+  user-select: none;
+  touch-action: none;
+}
+.streaming-page .st-dock-resizer > span { width: 52px; height: 3px; border-radius: 3px; background: #4a5364; }
+.streaming-page .st-dock-resizer:hover > span { background: var(--accent); }
+.streaming-page.mode-streamlabs .st-dock-resizer:hover > span { background: var(--sl-accent); }
+
+/* Floating panels sit above the fixed frame. */
+.streaming-page .st-dock-host.is-floating {
+  position: fixed !important;
+  display: flex !important;
+  flex-direction: column;
+  z-index: 1200;
+  padding: 0;
+  background: #10131a;
+  border: 1px solid #3d4658;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.62);
+}
+.streaming-page .st-dock-host.is-floating.is-hidden { display: none !important; }
+.streaming-page .st-dock-host.is-floating > .st-panel { flex: 1 1 auto; height: auto; min-height: 0; border: 0 !important; border-radius: 0 !important; }
+.streaming-page .st-dock-host.is-floating > .st-panel > .st-panel-head { margin: 0 !important; padding: 7px 9px !important; }
+.streaming-page .st-float-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  background: #1c222d;
+  border-bottom: 1px solid #303a4a;
+  color: #e8eef8;
+  font-size: 11px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.streaming-page .st-float-bar:active { cursor: grabbing; }
+.streaming-page .st-float-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.streaming-page .st-float-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid #465266;
+  border-radius: 4px;
+  background: #121822;
+  color: #dbe4f2;
+  font-size: 10px;
+  cursor: pointer;
+}
+.streaming-page .st-float-bar button:hover { color: #fff; border-color: #6a7891; }
+
+/* Streamlabs creator sidebar and mini feed inside the fixed frame. */
+.streaming-page.mode-streamlabs .sl-creator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--st-right-w, 340px);
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  overflow: hidden;
+  z-index: 20;
+}
+.streaming-page.mode-streamlabs.st-right-collapsed .sl-creator { display: none !important; }
+.streaming-page .sl-feed { display: none; }
+.streaming-page.mode-streamlabs .sl-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 auto;
+  order: 0 !important;
+  max-height: 86px;
+  overflow: hidden;
+  margin: 0;
+  padding: 6px 9px;
+  background: #12151b;
+  border: 1px solid var(--sl-line);
+  border-radius: 8px;
+}
+.streaming-page.mode-streamlabs .sl-feed-list { overflow: hidden; }
+
+/* OBS status bar stays on the last line of the frame. */
+.streaming-page .st-statusbar {
+  position: static;
+  z-index: 36;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+.streaming-page .st-statusbar::-webkit-scrollbar { display: none; }
+
+/* ---------- Panel Layout editor drawer ---------- */
+.st-layout-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: rgba(3, 5, 9, 0.55);
+}
+.st-layout-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1310;
+  width: min(440px, 96vw);
+  display: flex;
+  flex-direction: column;
+  background: #11151d;
+  border-left: 1px solid #343e50;
+  box-shadow: -18px 0 60px rgba(0, 0, 0, 0.58);
+  color: #e8eef7;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.st-layout-drawer *, .st-layout-drawer *::before, .st-layout-drawer *::after { box-sizing: border-box; }
+.st-ld-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #161b25;
+  border-bottom: 1px solid #2a3342;
+}
+.st-ld-head > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.st-ld-eyebrow { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.14em; color: #ff6671; }
+.mode-streamlabs .st-ld-eyebrow { color: var(--sl-accent); }
+.st-ld-head strong { font-family: var(--font-display); font-size: 14px; font-weight: 600; color: #fff; }
+.st-ld-mode { flex: 0 0 auto; padding: 8px 14px; border-bottom: 1px solid #232c39; overflow-x: auto; }
+.st-ld-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  scrollbar-width: thin;
+  scrollbar-color: #3d485c transparent;
+}
+.st-ld-quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.st-ld-zones { display: flex; flex-direction: column; gap: 9px; }
+.st-ld-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 70px;
+  padding: 8px;
+  border: 1px solid #303a4b;
+  border-radius: 9px;
+  background: #0d1016;
+}
+.st-ld-zone-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.st-ld-zone-head strong { font-size: 11.5px; font-weight: 600; color: #fff; }
+.st-ld-zone-head .mono-small { color: #8c98ab; }
+.st-ld-drop {
+  border: 1px dashed #343f52;
+  border-radius: 6px;
+  padding: 12px 8px;
+  text-align: center;
+  font-size: 10.5px;
+  color: #7b879b;
+}
+.st-ld-panel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 5px;
+  border: 1px solid #2e3848;
+  border-radius: 6px;
+  background: #161b25;
+  cursor: grab;
+}
+.st-ld-panel:active { cursor: grabbing; }
+.st-ld-panel.is-dragging { opacity: 0.45; border-color: #ff6671; }
+.st-ld-panel.is-off { opacity: 0.62; }
+.st-ld-panel.is-float { border-color: rgba(245, 185, 66, 0.42); }
+.st-ld-grip { display: inline-flex; flex-shrink: 0; color: #7f8ca0; cursor: grab; }
+.st-ld-name { min-width: 0; font-size: 11px; color: #eef3fa; }
+.st-ld-badge {
+  flex-shrink: 0;
+  padding: 1px 4px;
+  border: 1px solid #3e4a5d;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 7.5px;
+  font-style: normal;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #a6b2c6;
+}
+.st-ld-badge.float { border-color: rgba(245, 185, 66, 0.45); color: #f2c66e; }
+.st-ld-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.st-ld-zone-select {
+  flex-shrink: 0;
+  width: 70px;
+  height: 22px;
+  padding: 0 3px;
+  border: 1px solid #3a4659;
+  border-radius: 4px;
+  background: #0b0f16;
+  color: #dbe5f3;
+  font-size: 9.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.st-ld-zone-select:focus { outline: none; border-color: #8b5cf6; }
+.st-ld-actions .st-mini-btn { padding: 2px 4px; cursor: pointer; }
+.st-layout-drawer .st-icon-btn {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #3a4659;
+  border-radius: 6px;
+  background: #1a202b;
+  color: #cfd9e8;
+  cursor: pointer;
+}
+.st-layout-drawer .st-icon-btn:hover { color: #fff; border-color: #5a6982; }
+.st-ld-save { display: flex; flex-direction: column; gap: 7px; padding-top: 11px; border-top: 1px solid #283243; }
+.st-ld-save-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.st-ld-save-title strong { font-size: 11.5px; color: #fff; }
+.st-ld-save-title .mono-small { color: #8d99ac; }
+.st-ld-save-row { display: flex; align-items: center; gap: 5px; }
+.st-layout-drawer input.input {
+  background: #0a0d13;
+  border: 1px solid #3a465a;
+  border-radius: 5px;
+  color: #eef3fa;
+  padding: 5px 7px;
+  font: inherit;
+  min-width: 0;
+}
+.st-layout-drawer input.input:focus { outline: none; border-color: #8b5cf6; box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.2); }
+.st-layout-drawer .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px;
+  border: 1px solid #3a4659;
+  border-radius: 5px;
+  background: #1a202b;
+  color: #dce5f2;
+  font-size: 10.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.st-layout-drawer .btn:hover:not(:disabled) { color: #fff; border-color: #56657d; }
+.st-layout-drawer .btn:disabled { opacity: 0.45; cursor: default; }
+.st-layout-drawer .btn-primary { background: linear-gradient(180deg, #ff4551, #d81624); border-color: #ff5864; color: #fff; font-weight: 600; }
+.mode-streamlabs .st-layout-drawer .btn-primary { background: var(--sl-accent); border-color: var(--sl-accent); color: #05130f; }
+.st-ld-saved-list { display: flex; flex-direction: column; gap: 4px; max-height: 170px; overflow-y: auto; }
+.st-ld-saved-row { display: flex; align-items: center; gap: 5px; padding: 4px 6px; border: 1px solid #2a3342; border-radius: 5px; background: #0d1118; font-size: 11px; color: #dbe3ef; }
+.st-ld-io { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Settings workspace zone summary */
+.st-ws-zone-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
+.st-ws-zone-card { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; background: #0b0c10; }
+.st-ws-zone-card span { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--dim); }
+.st-ws-zone-card strong { font-size: 11.5px; color: #fff; }
+.st-ws-zone-card small { font-size: 9.5px; color: var(--text-2); }
+.st-ws-zone-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+
+/* Narrow windows: keep the app frame and dock columns in view; hide the Streamlabs creator sidebar to protect the preview. */
+@media (max-width: 1320px) {
+  .streaming-page.mode-streamlabs .st-layout {
+    --st-left-w: 216px;
+    --st-right-dock-w: 272px;
+    --st-dock-right-pos: 0px;
+    --st-center-right: calc(var(--st-right-dock-w) + 10px);
+  }
+  .streaming-page.mode-streamlabs .sl-creator { display: none !important; }
+}
+@media (max-width: 980px) {
+  .streaming-page .st-layout { --st-left-w: 192px; --st-right-dock-w: 222px; --st-center-left: calc(var(--st-left-w) + 8px); --st-center-right: calc(var(--st-right-dock-w) + 8px); }
+  .streaming-page.mode-streamlabs .st-layout { --st-left-w: 190px; --st-right-dock-w: 220px; }
+  .st-ws-zone-summary { grid-template-columns: 1fr; }
+}

@@ -8,9 +8,16 @@ import {
 } from './db';
 import { createAssetFromBuffer, createAssetFromPath, addAssetVersion, restoreAssetVersion, deleteAsset, duplicateAsset, mimeFromExt } from './storage';
 import {
-  analyzeHighlights, scanStreamElements, scanMusicClips, transcribeWithWhisper, kindFromMime, probeMedia, parseSubtitle, buildSrt, buildVtt, mediaClass, imageOp,
+  scanStreamElements, scanMusicClips, transcribeWithWhisper, kindFromMime, probeMedia, parseSubtitle, buildSrt, buildVtt, mediaClass, imageOp,
 } from './media';
-import { enrichMomentsWithVision, detectElementsWithVision } from './vision';
+import { detectElementsWithVision } from './vision';
+import {
+  CONTENT_PROFILES, DIMENSION_KEYS, DIMENSION_LABELS, BUILTIN_GAME_PROFILES, listGameProfiles, saveGameProfile,
+  deleteGameProfile, importGameProfilePack, getClipperSettings, setClipperSettings,
+} from './clipperPro';
+import { runClipperAnalysis } from './clipperEngine';
+import { getPreferenceProfile, recordFeedback, savePerformance, resetPreferences } from './clipperLearning';
+import { interpretAssistantQuery, searchAssistantClips, type AssistantClip } from './clipperAssist';
 import { collectSystemInfo, aiStatus, clearAiCache, MODEL_CATALOG, modelCompatibility, getComfyStatus, chatLLM, llmConfigured, getLlmStatus } from './ai';
 import { enqueueJob, hydrateJob, cancelJob, recoverJobs, kickWorker } from './jobs';
 import { executeWorkflowRun } from './workflows';
@@ -28,7 +35,7 @@ import { APP_VERSION } from '../src/lib/changelog';
 import { startSystemMediaWatch, getDeviceMediaStatus, getDeviceNowPlaying } from './system-media';
 import { StreamError, streamWebSocket, handleStreamUpgrade, getStreamStatus, startStreamSession, stopStreamSession } from './stream';
 import { getStreamPluginCatalog, clearStreamPluginCache } from './streamPlugins';
-import { getUpdateStatus, getConfiguredFeedUrl, getPublicBaseUrl, checkForUpdates, setUpdateFeed, setAutoUpdate, startUpdateDownload, armUpdateInstall, discardPendingUpdate, setUpdateRestartGuard, kickAutoUpdateSoon, startAutoUpdater } from './updater';
+import { getUpdateStatus, checkForUpdates, setAutoUpdate, startUpdateDownload, armUpdateInstall, discardPendingUpdate, setUpdateRestartGuard, kickAutoUpdateSoon, startAutoUpdater } from './updater';
 import { getAutofixInfo, listBugReports, getBugReport, createBugReport, getBugPatch, recoverBugReports, kickAutofixWorker } from './autofix';
 import { pluginCatalog, installPlugin, uninstallPlugin, togglePlugin, savePluginSettings, setPluginDirs, checkPluginUpdates, pluginSdkBundle, validateManifest as validatePluginManifest } from './videoPlugins';
 import { listMusicProviders, listMusicHistory, updateMusicProvider, testMusicProvider, validateMusicAiInput, assertProviderCanGenerate, resolveStemProvider } from './musicAi';
@@ -39,7 +46,6 @@ const PORT = Number(process.env.MODUS_PORT || 8787);
 const LOCAL_HOST = process.env.MODUS_LOCAL_HOST || 'modus-studio.localhost';
 const LOCAL_URL = `http://${LOCAL_HOST}:${PORT}`;
 const DIST_DIR = join(ROOT, 'dist');
-const DOWNLOAD_DIR = join(ROOT, 'downloads');
 // Remote access settings. Default stays loopback-only. MODUS_HOST=0.0.0.0 shares
 // the app with other devices on the network; MODUS_ACCESS_KEY protects them.
 const HOST = (process.env.MODUS_HOST || '127.0.0.1').trim();
@@ -296,107 +302,6 @@ function lanUrls(): string[] {
   return [...new Set(out)];
 }
 
-function remoteAccessInfo() {
-  const lan = !isLoopbackBind(HOST);
-  return {
-    bindHost: HOST,
-    localUrl: LOCAL_URL,
-    lanEnabled: lan,
-    lanUrls: lan ? lanUrls() : [],
-    keyRequired: Boolean(ACCESS_KEY),
-    warning: lan && !ACCESS_KEY ? 'Anyone on your network can use MODUS because MODUS_ACCESS_KEY is not set.' : '',
-  };
-}
-
-async function readDownloadManifest(): Promise<any | null> {
-  try {
-    const file = Bun.file(join(DOWNLOAD_DIR, 'manifest.json'));
-    if (!(await file.exists())) return null;
-    return await file.json();
-  } catch {
-    return null;
-  }
-}
-
-async function downloadsPayload() {
-  const meta = await readDownloadManifest();
-  const downloads: any[] = [];
-  for (const f of Array.isArray(meta?.files) ? meta.files : []) {
-    const filename = String(f?.filename || '');
-    if (!/^[a-zA-Z0-9._-]+$/.test(filename)) continue;
-    const full = join(DOWNLOAD_DIR, filename);
-    if (!existsSync(full)) continue;
-    const st = statSync(full);
-    downloads.push({
-      ...f,
-      size: st.size,
-      modifiedAt: st.mtime.toISOString(),
-      url: `/api/downloads/${encodeURIComponent(filename)}`,
-      directUrl: f.platformId ? `/get/${f.platformId}` : '',
-    });
-  }
-  const publicBaseUrl = getPublicBaseUrl();
-  // GitHub Releases asset URLs end in /releases/<tag-or-latest>/download. The files
-  // resolve under that base, but people should get the release page as the share link.
-  const ghRelease = publicBaseUrl.match(/^(https:\/\/github\.com\/[^/]+\/[^/]+)\/releases\/(?:latest\/download|download\/[^/]+)$/i);
-  const publicShareUrl = ghRelease ? `${ghRelease[1]}/releases/latest` : publicBaseUrl;
-  const latestFeedFile = join(DOWNLOAD_DIR, 'latest.json');
-  const releaseFiles = downloads.length === 0 ? [] : [
-    {
-      filename: 'latest.json',
-      label: 'Update feed and release notes',
-      size: existsSync(latestFeedFile) ? statSync(latestFeedFile).size : 0,
-      required: true,
-    },
-    ...downloads.map((d) => ({ filename: d.filename, label: d.label || d.filename, size: d.size, required: true })),
-  ];
-  const feedUrl = getConfiguredFeedUrl();
-  return {
-    version: APP_VERSION,
-    builtAt: meta?.builtAt || null,
-    bunVersion: meta?.bunVersion || null,
-    downloads,
-    releaseFiles,
-    update: {
-      publicBaseUrl,
-      publicShareUrl,
-      latestFeedUrl: publicBaseUrl ? `${publicBaseUrl}/latest.json` : '',
-      feedUrl,
-      feedConfigured: Boolean(feedUrl),
-      launcherExe: existsSync(join(ROOT, 'MODUS.exe')),
-    },
-    access: remoteAccessInfo(),
-  };
-}
-
-async function serveDownload(rawName: string, method: string): Promise<Response> {
-  let filename = rawName;
-  try { filename = decodeURIComponent(rawName); } catch { /* keep raw */ }
-  if (!/^[a-zA-Z0-9._-]+$/.test(filename)) return fail('Download not found.', 404);
-  const meta = await readDownloadManifest();
-  const listed = (Array.isArray(meta?.files) ? meta.files : []).some((f: any) => String(f?.filename || '') === filename);
-  if (!listed) return fail('Download not found. Build the packages first with bun run downloads:build.', 404);
-  const full = join(DOWNLOAD_DIR, filename);
-  if (!existsSync(full)) return fail('Download file is missing.', 404);
-  const st = statSync(full);
-  const headers: Record<string, string> = {
-    'Content-Type': filename.endsWith('.zip') ? 'application/zip' : 'application/gzip',
-    'Content-Disposition': `attachment; filename="${filename}"`,
-    'Content-Length': String(st.size),
-    'Cache-Control': 'no-store',
-  };
-  return new Response(method === 'HEAD' ? null : Bun.file(full), { headers });
-}
-
-async function handleDirectDownload(platform: string, method: string): Promise<Response> {
-  const meta = await readDownloadManifest();
-  const match = (Array.isArray(meta?.files) ? meta.files : []).find((f: any) => f?.platformId === platform || f?.id === platform);
-  if (!match || !existsSync(join(DOWNLOAD_DIR, String(match.filename || '')))) {
-    return new Response('<!doctype html><html><head><meta charset="utf-8"><title>MODUS Download</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#070707;color:#eee;font-family:system-ui;padding:48px;line-height:1.6}a{color:#ff2333}</style></head><body><h1>MODUS package is not built yet</h1><p>The download file is not ready on this server. Open the <a href="/download">Download page</a> or run <code>bun run downloads:build</code> on the host.</p></body></html>', { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-  }
-  return new Response(null, { status: 302, headers: { Location: `/api/downloads/${encodeURIComponent(String(match.filename))}`, 'Cache-Control': 'no-store' } });
-}
-
 // ---------- Hydration helpers ----------
 
 function hydrateProject(row: any) {
@@ -414,6 +319,33 @@ function hydrateProject(row: any) {
     ownerEmail: owner?.email || '',
     assetCount,
     memberCount,
+  };
+}
+
+function hydrateClip(row: any) {
+  if (!row) return null;
+  const exported = row.exported_asset_id ? assetRow(String(row.exported_asset_id)) : null;
+  return {
+    ...row,
+    exportedAssetId: exported?.id || null,
+    exportedFileUrl: exported ? `/api/assets/${exported.id}/file` : '',
+    exportedDownloadUrl: exported ? `/api/assets/${exported.id}/download` : '',
+    exportedThumbUrl: exported ? `/api/assets/${exported.id}/thumb` : '',
+    tags: parseJson(row.tags, []),
+    dimensions: parseJson(row.dimensions, {}),
+    reasons: parseJson(row.reasons, []),
+    evidence: parseJson(row.evidence, []),
+    suggestions: parseJson(row.suggestions, {}),
+    favorite: Boolean(row.favorite),
+    classification: row.classification || '',
+    category: row.category || '',
+    summary: row.summary || '',
+    quote: row.quote || '',
+    source: row.source || '',
+    thumbUrl: `/api/assets/${row.asset_id}/thumb`,
+    assetFileUrl: `/api/assets/${row.asset_id}/file`,
+    assetThumbUrl: `/api/assets/${row.asset_id}/thumb`,
+    ...(row.asset_name ? { assetName: row.asset_name } : {}),
   };
 }
 
@@ -521,13 +453,6 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   const seg = pathname.split('/').filter(Boolean); // e.g. ['api','assets','id']
   guardOrigin(req);
 
-  // ----- Downloads (Windows / Linux packages built by scripts/build-downloads.ts) -----
-  if (pathname === '/api/downloads' && (method === 'GET' || method === 'HEAD')) return ok(await downloadsPayload());
-  if (seg[1] === 'downloads' && seg[2] && seg.length === 3) {
-    if (method !== 'GET' && method !== 'HEAD') return fail('Method not allowed', 405);
-    return await serveDownload(seg[2], method);
-  }
-
   // ----- Standalone app updates (feed check, verified download, launcher-applied install) -----
   if (pathname === '/api/update/status' && method === 'GET') return ok(getUpdateStatus());
   if (pathname === '/api/update/check' && method === 'POST') {
@@ -540,18 +465,6 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     accessLog(actor, 'update.check', detail, req);
     if (status.auto.enabled && status.feedConfigured) kickAutoUpdateSoon(300);
     return ok(status);
-  }
-  if (pathname === '/api/update/feed' && method === 'PUT') {
-    const actor = requireUser(req);
-    requireWriter(actor);
-    const body = await readJson(req);
-    try {
-      const status = await setUpdateFeed(String(body.url ?? ''));
-      accessLog(actor, 'update.feed', status.feedConfigured ? `Set the update feed to ${status.feedUrl}.` : 'Cleared the saved update feed URL.', req);
-      return ok(status);
-    } catch (e: any) {
-      throw new HttpError(400, String(e?.message || e || 'Could not save the update feed URL.'));
-    }
   }
   if (pathname === '/api/update/auto' && method === 'PUT') {
     const actor = requireUser(req);
@@ -1384,79 +1297,64 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     if (!row) throw new HttpError(404, 'Choose a video to analyze.');
     if (!canAccessAsset(user, row)) throw new HttpError(403, 'You cannot analyze that asset.');
     if (row.kind !== 'video') throw new HttpError(400, 'Auto Clipper needs a video asset (MP4, WebM, MOV or similar).');
-    const profile = String(body.profile || 'universal');
-    const count = Math.max(1, Math.min(20, Number(body.count || 5)));
-    const minDur = Math.max(3, Math.min(60, Number(body.minDur || 8)));
-    const maxDur = Math.max(minDur, Math.min(180, Number(body.maxDur || 18)));
+    const gameProfile = String(body.gameProfile || body.profile || 'universal');
+    const contentProfile = String(body.contentProfile || body.contentType || 'universal');
     const projectId = body.projectId && canEditProject(user, body.projectId) ? String(body.projectId) : row.project_id;
-    const analysis = await analyzeHighlights(row.path, { profile, count, minDur, maxDur });
+    const result = await runClipperAnalysis(row, {
+      ...body, gameProfile, contentProfile, profile: gameProfile,
+      assetId: undefined, projectId: undefined,
+    } as any, user.id);
 
     // Stream element candidates: layout scan of real pixels; vision model when configured.
     let elements: Awaited<ReturnType<typeof scanStreamElements>>['elements'] = [];
     let scanFrames = 0;
     try {
-      const scan = await scanStreamElements(row.path, { duration: analysis.duration });
+      const scan = await scanStreamElements(row.path, { duration: result.duration });
       elements = scan.elements;
       scanFrames = scan.frames;
-    } catch { /* the scan is optional; clip analysis still returns candidates */ }
+    } catch { /* element scan is optional; clip analysis already succeeded */ }
     let layoutEngine = scanFrames
       ? `layout scan of ${scanFrames} sampled frames (candidate panels; names are guesses from shape and position)`
       : 'layout scan found no clear panels';
-
-    // Optional vision pass: labels kills, deaths, other game events and streamer reactions.
-    let moments = analysis.moments;
-    const visionRequested = body.vision !== false;
     const cfg = llmConfigured();
-    let vision: { requested: boolean; used: boolean; model: string; tagged: number; failed: number; skipped: number; error?: string } = {
-      requested: visionRequested, used: false, model: cfg.model || '', tagged: 0, failed: 0, skipped: 0,
-    };
-    let visionNote = '';
-    if (visionRequested && cfg.ready) {
-      const vr = await enrichMomentsWithVision(row.path, moments);
-      moments = vr.moments;
-      vision = vr.vision;
-      if (vision.used) {
-        visionNote = `Vision pass (${vision.model}) labelled ${vision.tagged} of ${moments.length} moments from sampled frames; labels are model guesses, so review them.${vision.error ? ` Some calls failed: ${vision.error}` : ''}`;
-      } else {
-        visionNote = `Vision pass did not label moments: ${vision.error || 'the model returned no clear labels'}. Signal tags are used instead.`;
+    if (body.vision !== false && cfg.ready && (result.vision.tagged > 0 || result.vision.failed === 0)) {
+      try {
+        const ve = await detectElementsWithVision(row.path, result.duration);
+        if (ve.elements.length) {
+          elements = ve.elements;
+          layoutEngine = `vision model (${cfg.model}) named ${ve.elements.length} stream elements in ${ve.frames} sampled frames`;
+        } else if (ve.error) layoutEngine += `; vision element pass failed: ${ve.error}`;
+      } catch (e: any) {
+        layoutEngine += `; vision element pass failed: ${String(e?.message || e).slice(0, 160)}`;
       }
-      if (vision.tagged > 0 || vision.failed === 0) {
-        try {
-          const ve = await detectElementsWithVision(row.path, analysis.duration);
-          if (ve.elements.length) {
-            elements = ve.elements;
-            layoutEngine = `vision model (${vision.model}) named ${ve.elements.length} stream elements in ${ve.frames} sampled frames`;
-          } else if (ve.error) {
-            layoutEngine += `; vision element pass failed: ${ve.error}`;
-          } else {
-            layoutEngine += '; vision model reported no clear stream elements';
-          }
-        } catch (e: any) {
-          layoutEngine += `; vision element pass failed: ${String(e?.message || e).slice(0, 160)}`;
-        }
-      }
-    } else if (visionRequested) {
-      vision.error = 'No local LLM endpoint is configured.';
-      visionNote = 'No local LLM endpoint is configured, so kills, deaths, other game events and streamer reactions are not labelled. Add a vision-capable model in Settings → Local LLM.';
-    } else {
-      visionNote = 'Vision model pass is off; only audio and scene signals were used.';
     }
 
-    const engine = `Signal analysis: per-second RMS loudness, speech activity, scene cuts and loudness-jump reaction peaks (FFmpeg). ${visionNote} Stream elements: ${layoutEngine}.`;
+    const engine = `${result.engine} Stream elements: ${layoutEngine}.`;
     const ts = now();
-    db.query("DELETE FROM clips WHERE asset_id = ? AND status = 'pending' AND COALESCE(project_id, '') = COALESCE(?, '')").run(row.id, projectId || null);
+    // Keep pending clips the user created or imported by hand; only auto-generated candidates are replaced.
+    db.query("DELETE FROM clips WHERE asset_id = ? AND status = 'pending' AND COALESCE(source, '') NOT IN ('manual', 'marker') AND COALESCE(project_id, '') = COALESCE(?, '')").run(row.id, projectId || null);
     const created: any[] = [];
-    moments.forEach((m, i) => {
+    result.moments.forEach((m, i) => {
       const id = uid('clip_');
-      db.query('INSERT INTO clips (id, project_id, asset_id, title, start, end, score, tags, status, profile, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, projectId || null, row.id, m.title, m.start, m.end, m.score, json(m.tags), 'pending', profile, ts);
-      const c = db.query('SELECT * FROM clips WHERE id = ?').get(id) as any;
-      created.push({ ...c, tags: m.tags, rank: i + 1 });
+      db.query(`INSERT INTO clips (id, project_id, asset_id, title, start, end, score, tags, status, profile, classification, category, summary, quote, dimensions, reasons, evidence, suggestions, source, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        id, projectId || null, row.id, m.title, m.start, m.end, m.score, json(m.tags), 'pending', gameProfile,
+        m.classification, m.category, m.summary, m.quote, json(m.dimensions), json(m.reasons), json(m.evidence), json(m.suggestions), m.source, ts,
+      );
+      const c = db.query('SELECT c.*, a.name AS asset_name FROM clips c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?').get(id) as any;
+      created.push({ ...hydrateClip(c), rank: i + 1 });
     });
-    accessLog(user, 'clipper.analyze', `Analyzed "${row.name}" (${profile}); ranked ${created.length} candidate moments; found ${elements.length} stream element candidates.`, req);
+    accessLog(user, 'clipper.analyze', `Analyzed "${row.name}" (${result.contentProfile.label} + ${result.gameProfile.name}); ranked ${created.length} candidate moments; found ${elements.length} stream element candidates.`, req);
     return ok({
-      analysis: { duration: analysis.duration, events: analysis.events, stats: analysis.stats, elements, elementsEngine: layoutEngine, vision },
+      analysis: {
+        duration: result.duration, events: result.events, stats: result.stats, elements, elementsEngine: layoutEngine,
+        vision: result.vision, transcript: result.transcript, chat: result.chat, gameProfile: result.gameProfile,
+        contentProfile: result.contentProfile, thresholds: result.thresholds, learningEnabled: result.learningEnabled,
+        warnings: result.warnings, gameGuess: result.gameGuess, pipeline: result.pipeline,
+      },
       clips: created,
       engine,
+      warnings: result.warnings,
     });
   }
   if (pathname === '/api/clipper/elements' && method === 'POST') {
@@ -1532,9 +1430,156 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     accessLog(user, 'music_video.scan', `Scanned ${okClips.length} clip(s) for a ${mode.toUpperCase()} auto edit (${failed} failed).`, req);
     return ok({ clips, engine, mode });
   }
+  // ----- Auto Clipper Pro: profiles, settings, preference learning -----
+  if (pathname === '/api/clipper/profiles' && method === 'GET') {
+    const settings = getClipperSettings(user.id);
+    return ok({
+      profiles: listGameProfiles(),
+      builtinIds: BUILTIN_GAME_PROFILES.map((p) => p.id),
+      contentProfiles: Object.values(CONTENT_PROFILES).map((p) => ({ id: p.id, label: p.label, description: p.description, weights: p.weights })),
+      dimensions: DIMENSION_KEYS.map((k) => ({ key: k, label: DIMENSION_LABELS[k] })),
+      thresholds: settings.thresholds, learningEnabled: settings.learningEnabled,
+    });
+  }
+  if (pathname === '/api/clipper/profiles' && method === 'POST') {
+    requireWriter(user);
+    const body = await readJson(req);
+    try {
+      const profile = saveGameProfile(body, user.id);
+      accessLog(user, 'clipper.profile', `Saved game profile "${profile.name}" (${profile.config.events.length} event rules).`, req);
+      return ok({ profile }, 201);
+    } catch (e: any) { throw new HttpError(400, String(e?.message || 'Could not save the profile.')); }
+  }
+  if (pathname === '/api/clipper/profiles/import' && method === 'POST') {
+    requireWriter(user);
+    const body = await readJson(req);
+    const res = importGameProfilePack(body?.pack ?? body, user.id);
+    accessLog(user, 'clipper.profile_import', `Imported ${res.imported.length} game profile(s); skipped ${res.skipped}.`, req);
+    return ok(res);
+  }
+  if (pathname === '/api/clipper/profiles/export' && method === 'GET') {
+    const all = url.searchParams.get('all') === '1';
+    const profiles = listGameProfiles().filter((p) => all || !p.builtin).map((p) => ({ name: p.name, category: p.category, description: p.description, config: p.config }));
+    if (!profiles.length) throw new HttpError(404, 'No custom profiles to export yet. Create one or use ?all=1 to export built-in profiles too.');
+    return new Response(JSON.stringify({ schema: 'modus-clipper-profile-pack/1', exportedAt: now(), profiles }, null, 2), {
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Disposition': 'attachment; filename="modus-clipper-profiles.json"' },
+    });
+  }
+  if (seg[1] === 'clipper' && seg[2] === 'profiles' && seg[3] && seg.length === 4 && method === 'DELETE') {
+    requireWriter(user);
+    if (BUILTIN_GAME_PROFILES.some((p) => p.id === seg[3])) throw new HttpError(400, 'Built-in game profiles cannot be deleted.');
+    const removed = deleteGameProfile(seg[3]);
+    if (!removed) throw new HttpError(404, 'Game profile not found.');
+    accessLog(user, 'clipper.profile_delete', `Deleted custom game profile ${seg[3]}.`, req);
+    return ok({ ok: true });
+  }
+  if (pathname === '/api/clipper/settings' && method === 'GET') {
+    return ok({ settings: getClipperSettings(user.id), preferences: getPreferenceProfile(user.id) });
+  }
+  if (pathname === '/api/clipper/settings' && method === 'PUT') {
+    requireWriter(user);
+    const body = await readJson(req);
+    const settings = setClipperSettings(user.id, body);
+    accessLog(user, 'clipper.settings', `Updated Auto Clipper thresholds/learning settings (learning ${settings.learningEnabled ? 'on' : 'off'}).`, req);
+    return ok({ settings, preferences: getPreferenceProfile(user.id) });
+  }
+  if (pathname === '/api/clipper/preferences' && method === 'GET') {
+    return ok({ preferences: getPreferenceProfile(user.id), settings: getClipperSettings(user.id) });
+  }
+  if (pathname === '/api/clipper/preferences' && method === 'DELETE') {
+    requireWriter(user);
+    const preferences = resetPreferences(user.id);
+    accessLog(user, 'clipper.preferences_reset', 'Reset Auto Clipper preference learning data (ratings and performance stats).', req);
+    return ok({ preferences });
+  }
+  if (pathname === '/api/clipper/feedback' && method === 'POST') {
+    requireWriter(user);
+    const body = await readJson(req);
+    const clip = db.query('SELECT * FROM clips WHERE id = ?').get(String(body.clipId || '')) as any;
+    if (!clip) throw new HttpError(404, 'Clip not found.');
+    try {
+      const preferences = recordFeedback(user.id, clip, String(body.verdict || ''), String(body.reason || ''));
+      accessLog(user, 'clipper.feedback', `Rated clip "${clip.title}" as ${body.verdict}.`, req);
+      return ok({ preferences });
+    } catch (e: any) { throw new HttpError(400, String(e?.message || 'Could not save feedback.')); }
+  }
+  if (pathname === '/api/clipper/performance' && method === 'POST') {
+    requireWriter(user);
+    const body = await readJson(req);
+    const clip = db.query('SELECT * FROM clips WHERE id = ?').get(String(body.clipId || '')) as any;
+    if (!clip) throw new HttpError(404, 'Clip not found.');
+    const preferences = savePerformance(user.id, clip, body);
+    accessLog(user, 'clipper.performance', `Saved performance stats for clip "${clip.title}".`, req);
+    return ok({ preferences });
+  }
+
+  if (pathname === '/api/clipper/assistant' && method === 'POST') {
+    const body = await readJson(req);
+    const query = String(body.query || '').trim().slice(0, 600);
+    if (!query) throw new HttpError(400, 'Type what you want to find, for example: find the five funniest moments.');
+    const where = ['1=1'];
+    const args: any[] = [];
+    if (!['owner', 'admin'].includes(user.role)) {
+      where.push("(c.project_id IS NULL OR c.project_id IN (SELECT id FROM projects WHERE owner_id = ? UNION SELECT project_id FROM project_members WHERE user_id = ?))");
+      args.push(user.id, user.id);
+    }
+    if (body.projectId) { where.push('c.project_id = ?'); args.push(String(body.projectId)); }
+    const rows = db.query(`SELECT c.*, a.name AS asset_name FROM clips c JOIN assets a ON a.id = c.asset_id WHERE ${where.join(' AND ')} ORDER BY c.score DESC LIMIT 600`).all(...args) as any[];
+    const clips: AssistantClip[] = rows.map((r) => {
+      const h = hydrateClip(r);
+      return { ...h, evidence: Array.isArray(h.evidence) ? h.evidence : [] } as AssistantClip;
+    });
+    const interpreted = await interpretAssistantQuery(query);
+    const found = searchAssistantClips(clips, interpreted.filters);
+    accessLog(user, 'clipper.assistant', `Searched ${clips.length} clip(s) for "${query.slice(0, 80)}": ${found.matches.length} match(es) via ${interpreted.usedLlm ? 'LLM intent + metadata search' : 'keyword rules'}.`, req);
+    return ok({
+      matches: found.matches, method: interpreted.method, note: found.note || interpreted.note, interpretation: interpreted.note,
+      filters: interpreted.filters, relaxed: found.relaxed, totalConsidered: clips.length,
+    });
+  }
+  if (pathname === '/api/clipper/markers' && method === 'POST') {
+    requireWriter(user);
+    const body = await readJson(req);
+    const row = assetRow(String(body.assetId || ''));
+    if (!row) throw new HttpError(404, 'Choose a video asset for the marker.');
+    if (!canAccessAsset(user, row)) throw new HttpError(403, 'You cannot mark that asset.');
+    if (row.kind !== 'video') throw new HttpError(400, 'Manual markers need a video asset.');
+    const info = await probeMedia(row.path);
+    const duration = Number(info.duration) || 0;
+    if (!(duration > 0)) throw new HttpError(400, 'Could not read the video duration.');
+    const t = Math.max(0, Math.min(duration, Number(body.time ?? body.start ?? 0) || 0));
+    const pre = Math.max(0, Math.min(30, Number(body.pre ?? 4)));
+    const post = Math.max(1, Math.min(60, Number(body.post ?? 8)));
+    let start = Math.max(0, t - pre);
+    let end = Math.min(duration, t + post);
+    if (end - start < Math.min(3, duration)) { end = Math.min(duration, start + Math.min(3, duration)); start = Math.max(0, end - Math.min(3, duration)); }
+    const projectId = body.projectId && canEditProject(user, body.projectId) ? String(body.projectId) : row.project_id;
+    const category = ['funny', 'unexpected', 'skillful', 'dramatic', 'informative', 'emotional', 'memorable', 'gameplay', 'conversation', 'reaction', 'music'].includes(String(body.category || '').toLowerCase()) ? String(body.category).toLowerCase() : 'memorable';
+    const title = String(body.title || '').trim().slice(0, 96) || `Manual marker at ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+    const note = String(body.note || '').trim().slice(0, 300);
+    const dimensions = Object.fromEntries(DIMENSION_KEYS.map((k) => [k, 0]));
+    Object.assign(dimensions, { entertainment: 60, context: 78, standalone: 64, hook: 58, payoff: 58, replay: 50 });
+    const reasons = [`Manual marker placed by the user at ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} with ${pre}s lead-in and ${post}s tail.`, ...(note ? [`Note: ${note}`] : []), 'Manual markers start at score 85 and can be edited, approved, rejected or rated like any other candidate.'];
+    const suggestions = { title, description: note || `Manual marker from “${row.name}”.`, hashtags: ['#shorts', '#clips', `#${category}`], template: 'clean', aspect: '9:16' };
+    const id = uid('clip_');
+    const ts = now();
+    db.query(`INSERT INTO clips (id, project_id, asset_id, title, start, end, score, tags, status, profile, classification, category, summary, quote, dimensions, reasons, evidence, suggestions, source, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      id, projectId || null, row.id, title, Number(start.toFixed(2)), Number(end.toFixed(2)), 85, json(['manual marker', category]), 'pending', 'manual',
+      'Manual marker', category, note || `Manual marker at ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, '', json(dimensions), json(reasons),
+      json([{ type: 'manual', time: Number(t.toFixed(2)), text: `User placed a manual marker at ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}.` }]), json(suggestions), 'manual', ts,
+    );
+    accessLog(user, 'clipper.marker', `Added manual marker "${title}" at ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')} on "${row.name}".`, req);
+    const created = db.query('SELECT c.*, a.name AS asset_name FROM clips c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?').get(id) as any;
+    return ok({ clip: hydrateClip(created) }, 201);
+  }
+
   if (pathname === '/api/clips' && method === 'GET') {
     const projectId = url.searchParams.get('projectId') || '';
     const assetId = url.searchParams.get('assetId') || '';
+    const statusFilter = url.searchParams.get('status') || '';
+    const categoryFilter = (url.searchParams.get('category') || '').toLowerCase().trim();
+    const q = (url.searchParams.get('q') || '').trim();
     const where = ['1=1'];
     const args: any[] = [];
     if (!['owner', 'admin'].includes(user.role)) {
@@ -1543,8 +1588,17 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     }
     if (projectId) { where.push('c.project_id = ?'); args.push(projectId); }
     if (assetId) { where.push('c.asset_id = ?'); args.push(assetId); }
-    const rows = db.query(`SELECT c.*, a.name AS asset_name, a.project_id AS asset_project_id FROM clips c JOIN assets a ON a.id = c.asset_id WHERE ${where.join(' AND ')} ORDER BY CASE c.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, c.score DESC`).all(...args) as any[];
-    return ok({ clips: rows.map((r) => ({ ...r, tags: parseJson(r.tags, []), thumbUrl: `/api/assets/${r.asset_id}/thumb` })) });
+    if (['pending', 'approved', 'rejected'].includes(statusFilter)) { where.push('c.status = ?'); args.push(statusFilter); }
+    if (categoryFilter) { where.push("LOWER(COALESCE(c.category, '')) = ?"); args.push(categoryFilter); }
+    if (url.searchParams.get('favorite') === '1') where.push('COALESCE(c.favorite, 0) = 1');
+    if (q) {
+      where.push("(c.title LIKE ? OR COALESCE(c.summary,'') LIKE ? OR COALESCE(c.quote,'') LIKE ? OR COALESCE(c.category,'') LIKE ? OR COALESCE(c.tags,'') LIKE ? OR COALESCE(c.reasons,'') LIKE ? OR COALESCE(c.evidence,'') LIKE ? OR a.name LIKE ?)");
+      const like = `%${q}%`;
+      args.push(like, like, like, like, like, like, like, like);
+    }
+    const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit') || 300)));
+    const rows = db.query(`SELECT c.*, a.name AS asset_name, a.project_id AS asset_project_id FROM clips c JOIN assets a ON a.id = c.asset_id WHERE ${where.join(' AND ')} ORDER BY CASE c.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, c.score DESC LIMIT ?`).all(...args, limit) as any[];
+    return ok({ clips: rows.map(hydrateClip) });
   }
   if (seg[1] === 'clips' && seg[2]) {
     const clip = db.query('SELECT * FROM clips WHERE id = ?').get(seg[2]) as any;
@@ -1558,11 +1612,13 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
       const end = body.end !== undefined ? Math.max(start + 0.5, Number(body.end)) : clip.end;
       const status = body.status !== undefined && ['pending', 'approved', 'rejected'].includes(body.status) ? body.status : clip.status;
       let tags = clip.tags;
-      if (body.tags !== undefined) tags = json(Array.isArray(body.tags) ? body.tags.map(String) : []);
-      db.query('UPDATE clips SET title = ?, start = ?, end = ?, status = ?, tags = ? WHERE id = ?').run(title, start, end, status, tags, clip.id);
+      if (body.tags !== undefined) tags = json(Array.isArray(body.tags) ? body.tags.map((t: any) => String(t).trim()).filter(Boolean).slice(0, 24) : []);
+      const category = body.category !== undefined ? String(body.category || '').toLowerCase().trim().slice(0, 24) : clip.category;
+      const favorite = body.favorite !== undefined ? (body.favorite ? 1 : 0) : (clip.favorite || 0);
+      db.query('UPDATE clips SET title = ?, start = ?, end = ?, status = ?, tags = ?, category = ?, favorite = ? WHERE id = ?').run(title, start, end, status, tags, category, favorite, clip.id);
       if (status !== clip.status) accessLog(user, 'clipper.review', `Clip "${title}" marked ${status}.`, req);
-      const updated = db.query('SELECT * FROM clips WHERE id = ?').get(clip.id) as any;
-      return ok({ clip: { ...updated, tags: parseJson(updated.tags, []) } });
+      const updated = db.query('SELECT c.*, a.name AS asset_name FROM clips c JOIN assets a ON a.id = c.asset_id WHERE c.id = ?').get(clip.id) as any;
+      return ok({ clip: hydrateClip(updated) });
     }
     if (method === 'DELETE') {
       requireWriter(user);
@@ -1953,10 +2009,6 @@ async function handleRequest(req: Request): Promise<Response> {
     if (pathname === '/remote-logout' && (req.method === 'GET' || req.method === 'POST')) {
       return new Response(null, { status: 302, headers: { Location: '/remote-login', 'Set-Cookie': `${REMOTE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`, 'Cache-Control': 'no-store' } });
     }
-    // Friendly dedicated download links: /get/windows and /get/linux.
-    if ((pathname === '/get/windows' || pathname === '/get/linux') && (req.method === 'GET' || req.method === 'HEAD')) {
-      return await handleDirectDownload(pathname === '/get/windows' ? 'windows' : 'linux', req.method);
-    }
     // OAuth callbacks arrive as top-level browser redirects. The state value is verified against the database.
     if (pathname.startsWith('/api/social/oauth/') && pathname.endsWith('/callback') && req.method === 'GET') {
       const parts = pathname.split('/').filter(Boolean);
@@ -1980,6 +2032,8 @@ async function handleRequest(req: Request): Promise<Response> {
     }
     if (pathname.startsWith('/api/')) return await handleApi(req, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') return fail('Method not allowed', 405);
+    // Local package hosting is removed. All downloads and updates come from GitHub Releases.
+    if (pathname === '/get' || pathname.startsWith('/get/')) return fail('Downloads come from GitHub Releases only.', 404);
     // Production static hosting (after `bun run build`).
     if (existsSync(DIST_DIR)) {
       const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');

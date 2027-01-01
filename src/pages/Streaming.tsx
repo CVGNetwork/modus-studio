@@ -22,8 +22,8 @@ import { type StreamFilter } from '../lib/streamFilters';
 import { BROADCAST_PRESETS, type BroadcastPreset } from '../lib/broadcastPresets';
 import { parseBroadcastCollectionFile, type BroadcastImportResult } from '../lib/obsImport';
 import {
-  CREATOR_TABS, STUDIO_PANELS, defaultModeLayout, loadStudioUi, matchesShortcut, newId as newUiId, parseWorkspaceLayoutsFile, saveStudioUi,
-  serializeWorkspaceLayouts, shortcutFromKeyboardEvent, shortcutLabel, type SavedStudioLayout, type StreamingMode,
+  CREATOR_TABS, DOCK_ZONES, STUDIO_PANELS, defaultModeLayout, loadStudioUi, matchesShortcut, newId as newUiId, parseWorkspaceLayoutsFile, saveStudioUi,
+  serializeWorkspaceLayouts, shortcutFromKeyboardEvent, shortcutLabel, type DockZone, type SavedStudioLayout, type StreamingMode,
   type StudioModeLayout, type StudioPanelId, type StudioUiState,
 } from '../lib/streamingUi';
 import StreamFiltersPanel from '../components/streaming/StreamFiltersPanel';
@@ -139,6 +139,16 @@ const PRIMARY_DOCKS: Record<StreamingMode, StudioPanelId[]> = {
 };
 function defaultFloatRect(id: StudioPanelId, index: number) {
   return { x: 70 + (index % 5) * 34, y: 96 + (index % 6) * 28, w: 430, h: 350 };
+}
+
+/** Panels placed in one dock zone, in dockOrder. Hidden and floating panels can be included for the layout editor. */
+function panelsInZone(layout: StudioModeLayout, zone: DockZone, opts?: { includeHidden?: boolean; includeFloating?: boolean }): StudioPanelId[] {
+  return layout.dockOrder.filter((id) => {
+    if ((layout.zones[id] || 'right') !== zone) return false;
+    if (!opts?.includeHidden && layout.hidden.includes(id)) return false;
+    if (!opts?.includeFloating && layout.floating.includes(id)) return false;
+    return true;
+  });
 }
 
 type ProjectorSource = 'program' | 'preview';
@@ -303,6 +313,10 @@ export default function StreamingPage() {
   uiRef.current = ui;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'interface' | 'workspace' | 'layouts'>('interface');
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  const [layoutDragId, setLayoutDragId] = useState<StudioPanelId | null>(null);
+  const [appFullscreen, setAppFullscreen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [shortcutRecording, setShortcutRecording] = useState(false);
   const [layoutName, setLayoutName] = useState('');
   const [layoutMsg, setLayoutMsg] = useState('');
@@ -334,8 +348,10 @@ export default function StreamingPage() {
   const previewSceneIdRef = useRef(previewSceneId);
   previewSceneIdRef.current = previewSceneId;
   const editSceneIdRef = useRef(config.activeSceneId);
+  const layoutOpenRef = useRef(false);
+  layoutOpenRef.current = layoutOpen;
   const modalOpenRef = useRef(false);
-  modalOpenRef.current = picker.open || goLiveOpen || shortcutsOpen || pluginsOpen || multiviewOpen || projectorOpen || templateOpen || settingsOpen || Boolean(importPreview) || Boolean(obsMenu);
+  modalOpenRef.current = picker.open || goLiveOpen || shortcutsOpen || pluginsOpen || multiviewOpen || projectorOpen || templateOpen || settingsOpen || layoutOpen || Boolean(importPreview) || Boolean(obsMenu);
   const actionsRef = useRef<{
     launch: (opts: { live: boolean; record: boolean; destinations?: StreamDestination[] }) => Promise<boolean>;
     stopStream: () => Promise<void>;
@@ -511,7 +527,13 @@ export default function StreamingPage() {
   }, []);
 
   useEffect(() => {
-    const onFs = () => setFullscreen(Boolean(document.fullscreenElement));
+    const onFs = () => {
+      const el = document.fullscreenElement;
+      const isApp = Boolean(el) && el === rootRef.current;
+      setAppFullscreen(isApp);
+      // `fullscreen` drives the canvas projector UI only. App full screen uses its own flag.
+      setFullscreen(Boolean(el) && !isApp);
+    };
     document.addEventListener('fullscreenchange', onFs);
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
@@ -630,6 +652,11 @@ export default function StreamingPage() {
         setShortcutsOpen(false);
         return;
       }
+      if (key === 'Escape' && layoutOpenRef.current) {
+        e.preventDefault();
+        setLayoutOpen(false);
+        return;
+      }
       if (isEditableTarget(e.target)) return;
       if ((key === '?' || (key === '/' && e.shiftKey)) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
@@ -638,6 +665,17 @@ export default function StreamingPage() {
       }
       if (modalOpenRef.current) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const lowerKey = key.toLowerCase();
+      if (lowerKey === 'f') {
+        e.preventDefault();
+        void toggleAppFullscreen();
+        return;
+      }
+      if (lowerKey === 'l') {
+        e.preventDefault();
+        setLayoutOpen((v) => !v);
+        return;
+      }
       const c = configRef.current;
       const baseSceneId = studioModeRef.current ? (previewSceneIdRef.current || c.activeSceneId) : c.activeSceneId;
       if (key >= '1' && key <= '9') {
@@ -1420,6 +1458,24 @@ export default function StreamingPage() {
     }
   }
 
+  async function toggleAppFullscreen() {
+    const el = rootRef.current as HTMLElement | null;
+    try {
+      if (document.fullscreenElement === el) {
+        await document.exitFullscreen();
+        return;
+      }
+      if (!el || typeof el.requestFullscreen !== 'function') {
+        toastRef.current.info('Full screen is not supported in this browser. Use F11 to fill the screen.');
+        return;
+      }
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => { /* ignore */ });
+      await el.requestFullscreen();
+    } catch {
+      toastRef.current.info('Full screen was blocked by the browser. Allow full screen for this page or press F11.');
+    }
+  }
+
   async function toggleProjector() {
     // While full screen, the Projector button returns to MODUS Broadcast Studio.
     if (document.fullscreenElement) {
@@ -1674,6 +1730,10 @@ export default function StreamingPage() {
   const goalSources = (editScene?.sources || []).filter((s) => s.type === 'goal');
   const countdownSources = (editScene?.sources || []).filter((s) => s.type === 'countdown');
   const alertSources = (editScene?.sources || []).filter((s) => s.type === 'alert');
+  const leftZonePanels = panelsInZone(modeLayout, 'left');
+  const rightZonePanels = panelsInZone(modeLayout, 'right');
+  const bottomZonePanels = panelsInZone(modeLayout, 'bottom');
+  const activeBottomPanel = bottomZonePanels.includes(modeLayout.bottomActive) ? modeLayout.bottomActive : (bottomZonePanels[0] || null);
 
   function updateLayout(updater: (layout: StudioModeLayout) => StudioModeLayout, mode: StreamingMode = uiRef.current.mode) {
     setUi((prev) => ({ ...prev, layouts: { ...prev.layouts, [mode]: updater(prev.layouts[mode]) } }));
@@ -1710,7 +1770,12 @@ export default function StreamingPage() {
   }
 
   function dockPanel(id: StudioPanelId) {
-    updateLayout((l) => ({ ...l, floating: l.floating.filter((x) => x !== id) }));
+    updateLayout((l) => ({
+      ...l,
+      hidden: l.hidden.filter((x) => x !== id),
+      floating: l.floating.filter((x) => x !== id),
+      bottomActive: (l.zones[id] || 'right') === 'bottom' ? id : l.bottomActive,
+    }));
   }
 
   function floatPanel(id: StudioPanelId) {
@@ -1726,9 +1791,68 @@ export default function StreamingPage() {
   }
 
   function togglePanelHidden(id: StudioPanelId) {
-    updateLayout((l) => l.hidden.includes(id)
-      ? { ...l, hidden: l.hidden.filter((x) => x !== id) }
-      : { ...l, hidden: [...l.hidden, id], floating: l.floating.filter((x) => x !== id) });
+    updateLayout((l) => {
+      if (l.hidden.includes(id)) {
+        return {
+          ...l,
+          hidden: l.hidden.filter((x) => x !== id),
+          bottomActive: (l.zones[id] || 'right') === 'bottom' ? id : l.bottomActive,
+        };
+      }
+      return { ...l, hidden: [...l.hidden, id], floating: l.floating.filter((x) => x !== id) };
+    });
+  }
+
+  /** Move a panel to the Left, Right or Bottom dock. This also shows it and docks it if it was hidden or floating. */
+  function setPanelZone(id: StudioPanelId, zone: DockZone) {
+    updateLayout((l) => ({
+      ...l,
+      zones: { ...l.zones, [id]: zone },
+      hidden: l.hidden.filter((x) => x !== id),
+      floating: l.floating.filter((x) => x !== id),
+      bottomActive: zone === 'bottom' ? id : l.bottomActive,
+    }));
+  }
+
+  function showAllPanels() {
+    updateLayout((l) => ({ ...l, hidden: [] }));
+  }
+
+  /** Swap a panel with the previous/next visible panel in the same zone. */
+  function movePanelWithinZone(id: StudioPanelId, delta: -1 | 1) {
+    updateLayout((l) => {
+      const zone = l.zones[id] || 'right';
+      const visible = l.dockOrder.filter((x) => (l.zones[x] || 'right') === zone && !l.hidden.includes(x) && !l.floating.includes(x));
+      const i = visible.indexOf(id);
+      const j = i + delta;
+      if (i < 0 || j < 0 || j >= visible.length) return l;
+      const order = [...l.dockOrder];
+      const a = order.indexOf(id);
+      const b = order.indexOf(visible[j]);
+      if (a < 0 || b < 0) return l;
+      [order[a], order[b]] = [order[b], order[a]];
+      return { ...l, dockOrder: order };
+    });
+  }
+
+  /** Drag a panel before another panel. Dropping on a panel in another zone moves it to that zone. */
+  function reorderPanelBefore(dragId: StudioPanelId, targetId: StudioPanelId) {
+    if (dragId === targetId) return;
+    updateLayout((l) => {
+      const targetZone = l.zones[targetId] || 'right';
+      const order = l.dockOrder.filter((x) => x !== dragId);
+      const at = order.indexOf(targetId);
+      if (at < 0) return l;
+      order.splice(at, 0, dragId);
+      return {
+        ...l,
+        dockOrder: order,
+        zones: { ...l.zones, [dragId]: targetZone },
+        hidden: l.hidden.filter((x) => x !== dragId),
+        floating: l.floating.filter((x) => x !== dragId),
+        bottomActive: targetZone === 'bottom' ? dragId : l.bottomActive,
+      };
+    });
   }
 
   function startFloatDrag(e: ReactPointerEvent, id: StudioPanelId) {
@@ -1768,7 +1892,8 @@ export default function StreamingPage() {
       const d = splitDragRef.current;
       if (!d) return;
       if (d.kind === 'dock') {
-        const next = Math.round(clamp(d.value + ev.clientY - d.start, 170, 480));
+        // The splitter sits on the top edge of the bottom dock: drag up to make the dock taller.
+        const next = Math.round(clamp(d.value - (ev.clientY - d.start), 170, 480));
         updateLayout((cur) => ({ ...cur, dockHeight: next }), d.mode);
       } else {
         const next = Math.round(clamp(d.value - (ev.clientX - d.start), 280, 540));
@@ -1795,7 +1920,7 @@ export default function StreamingPage() {
       layout: JSON.parse(JSON.stringify(cur.layouts[mode])) as StudioModeLayout,
       savedAt: Date.now(),
     };
-    setUi((prev) => ({ ...prev, savedLayouts: [entry, ...prev.savedLayouts].slice(0, 30) }));
+    setUi((prev) => ({ ...prev, savedLayouts: [entry, ...prev.savedLayouts] }));
     setLayoutName('');
     setLayoutMsg(`Saved workspace layout "${name}" for ${mode === 'obs' ? 'OBS Studio Mode' : 'Streamlabs Mode'}.`);
     toastRef.current.success(`Saved workspace layout "${name}".`);
@@ -1841,7 +1966,7 @@ export default function StreamingPage() {
     const incomingCount = parsed.savedLayouts.filter((sl) => !uiRef.current.savedLayouts.some((x) => x.id === sl.id || (x.name === sl.name && x.mode === sl.mode))).length;
     setUi((prev) => {
       const incoming = parsed.savedLayouts.filter((sl) => !prev.savedLayouts.some((x) => x.id === sl.id || (x.name === sl.name && x.mode === sl.mode)));
-      return { ...prev, layouts: parsed.currentLayouts, savedLayouts: [...incoming, ...prev.savedLayouts].slice(0, 30) };
+      return { ...prev, layouts: parsed.currentLayouts, savedLayouts: [...incoming, ...prev.savedLayouts] };
     });
     setLayoutMsg(`Imported workspace layouts for OBS Studio Mode and Streamlabs Mode. Added ${incomingCount} new saved layout(s). Scenes, sources and stream keys did not change.`);
     toastRef.current.success('Imported workspace layouts. Stream settings did not change.');
@@ -1935,17 +2060,29 @@ export default function StreamingPage() {
     const l = modeLayout;
     const floating = l.floating.includes(id);
     const hidden = l.hidden.includes(id);
+    const zone = l.zones[id] || 'right';
     const idx = l.dockOrder.indexOf(id);
     const primary = PRIMARY_DOCKS[interfaceMode].includes(id);
     const rect = l.floatingPos[id] || defaultFloatRect(id, idx);
-    const style: CSSProperties = floating
-      ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, order: 50 + idx }
-      : { order: 10 + (idx < 0 ? 50 : idx) };
+    let style: CSSProperties;
+    if (floating) {
+      style = { left: rect.x, top: rect.y, width: rect.w, height: rect.h, order: 50 + idx };
+    } else if (zone === 'left' || zone === 'right') {
+      // Stack visible panels in each side column inside the frame. Every panel keeps its header and scrolls inside.
+      const list = zone === 'left' ? leftZonePanels : rightZonePanels;
+      const pos = Math.max(0, list.indexOf(id));
+      const count = Math.max(1, list.length);
+      style = { top: `${(pos / count) * 100}%`, height: `${100 / count}%`, order: 10 + (idx < 0 ? 50 : idx) };
+    } else {
+      style = { order: 10 + (idx < 0 ? 50 : idx) };
+    }
+    const bottomActive = zone === 'bottom' && !hidden && !floating && id === activeBottomPanel;
     return (
       <div
         key={id}
-        className={cx('st-dock-host', `st-host-${id}`, primary && 'is-primary-dock', hidden && 'is-hidden', floating && 'is-floating')}
+        className={cx('st-dock-host', `st-host-${id}`, primary && 'is-primary-dock', hidden && 'is-hidden', floating && 'is-floating', bottomActive && 'is-bottom-active')}
         data-panel={id}
+        data-zone={floating ? 'floating' : zone}
         data-testid={`dock-${id}`}
         style={style}
       >
@@ -2007,7 +2144,9 @@ export default function StreamingPage() {
 
   return (
     <div
-      className={cx('page streaming-page', `mode-${interfaceMode}`, modeLayout.railCollapsed && 'st-rail-collapsed', modeLayout.rightCollapsed && 'st-right-collapsed')}
+      ref={rootRef}
+      tabIndex={-1}
+      className={cx('page streaming-page', `mode-${interfaceMode}`, modeLayout.railCollapsed && 'st-rail-collapsed', modeLayout.rightCollapsed && 'st-right-collapsed', appFullscreen && 'is-app-fullscreen', layoutOpen && 'is-layout-open')}
       style={pageStyle}
       data-interface-mode={interfaceMode}
     >
@@ -2101,6 +2240,9 @@ export default function StreamingPage() {
                 <button type="button" className="st-menu-item" role="menuitemcheckbox" aria-checked={guidesOn} onClick={() => { setGuidesOn((v) => !v); setObsMenu(null); }}><span className="st-menu-check">{guidesOn && <Check size={12} />}</span>Safe area guides</button>
                 <button type="button" className="st-menu-item" role="menuitemcheckbox" aria-checked={snapGrid} onClick={() => { setSnapGrid((v) => !v); setObsMenu(null); }}><span className="st-menu-check">{snapGrid && <Check size={12} />}</span>Snap to 5% grid</button>
                 <div className="st-menu-sep" />
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setLayoutOpen(true); setObsMenu(null); }}><LayoutGrid size={13} />Panel layout editor… <kbd>L</kbd></button>
+                <button type="button" className="st-menu-item" role="menuitemcheckbox" aria-checked={appFullscreen} onClick={() => { void toggleAppFullscreen(); setObsMenu(null); }}><span className="st-menu-check">{appFullscreen && <Check size={12} />}</span>{appFullscreen ? 'Exit full screen application' : 'Full screen application'} <kbd>F</kbd></button>
+                <div className="st-menu-sep" />
                 <button type="button" className="st-menu-item" role="menuitem" onClick={() => { void toggleProjector(); setObsMenu(null); }}>{fullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}{fullscreen ? 'Exit fullscreen projector' : 'Projector… (screen select / pop-out)'}</button>
                 <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); setSettingsTab('workspace'); setSettingsOpen(true); }}><SettingsIcon size={13} />Settings · Workspace…</button>
               </div>
@@ -2110,7 +2252,7 @@ export default function StreamingPage() {
             <button type="button" className={cx('st-menubar-btn', obsMenu === 'docks' && 'open')} onClick={() => setObsMenu((m) => m === 'docks' ? null : 'docks')} aria-expanded={obsMenu === 'docks'}>Docks</button>
             {obsMenu === 'docks' && (
               <div className="st-menu st-docks-menu" role="menu">
-                <div className="st-menu-note">Show, hide, float or dock panels. Drag a floating panel title bar to move it.</div>
+                <div className="st-menu-note">Show, hide, float or dock panels. Open Panel layout to drag panels between Left, Right and Bottom.</div>
                 {STUDIO_PANELS.map((p) => {
                   const hidden = modeLayout.hidden.includes(p.id);
                   const floating = modeLayout.floating.includes(p.id);
@@ -2124,6 +2266,7 @@ export default function StreamingPage() {
                   );
                 })}
                 <div className="st-menu-sep" />
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); setLayoutOpen(true); }}><LayoutGrid size={13} />Panel layout editor… <kbd>L</kbd></button>
                 <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); setSettingsTab('workspace'); setSettingsOpen(true); }}><SettingsIcon size={13} />Layouts, dock order and import / export…</button>
                 <button type="button" className="st-menu-item" role="menuitem" onClick={() => { resetCurrentLayout('obs'); setObsMenu(null); }}><RotateCcw size={13} />Reset OBS Studio layout</button>
                 <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); updateLayout((l) => ({ ...l, rightCollapsed: !l.rightCollapsed })); }}><Columns2 size={13} />{modeLayout.rightCollapsed ? 'Show extra docks' : 'Collapse extra docks'}</button>
@@ -2188,6 +2331,8 @@ export default function StreamingPage() {
         </nav>
         <div className="st-obsbar-right">
           {modeSelector(true)}
+          <button type="button" className={cx('st-obs-toggle', layoutOpen && 'on')} onClick={() => setLayoutOpen((v) => !v)} title="Panel layout: pick, move and rearrange panels (hotkey L)" aria-pressed={layoutOpen} data-testid="open-layout"><LayoutGrid size={12} />Layout</button>
+          <button type="button" className={cx('st-obs-toggle', appFullscreen && 'on')} onClick={() => void toggleAppFullscreen()} title={appFullscreen ? 'Leave full screen application (hotkey F)' : 'Full screen application (hotkey F)'} aria-pressed={appFullscreen} data-testid="app-fullscreen">{appFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}{appFullscreen ? 'Exit full screen' : 'Full screen'}</button>
           <button type="button" className="st-obs-toggle" onClick={() => { setSettingsTab('interface'); setSettingsOpen(true); }} title="Settings: interface mode, workspace layouts and shortcut"><SettingsIcon size={12} />Settings</button>
           <button type="button" className={cx('st-obs-toggle', studioMode && 'on')} onClick={toggleStudioMode} title="Studio Mode: preview the next scene, then take it to Program (hotkey O)" aria-pressed={studioMode}><Columns2 size={13} />Studio Mode</button>
           <button type="button" className={cx('st-obs-toggle', multiviewOpen && 'on')} onClick={toggleMultiview} title="Multiview grid of every scene (hotkey V)" aria-pressed={multiviewOpen}><LayoutGrid size={13} />Multiview</button>
@@ -2230,6 +2375,8 @@ export default function StreamingPage() {
           {modeLayout.railCollapsed && (
             <button type="button" className="sl-rail-btn" onClick={() => railAction('dashboard')} title="Creator dashboard" aria-label="Creator dashboard"><Paintbrush size={16} /></button>
           )}
+          <button type="button" className={cx('sl-rail-btn', layoutOpen && 'active')} onClick={() => setLayoutOpen((v) => !v)} title="Panel layout: pick and rearrange panels (L)" aria-label="Panel layout"><LayoutGrid size={17} /></button>
+          <button type="button" className={cx('sl-rail-btn', appFullscreen && 'active')} onClick={() => void toggleAppFullscreen()} title={appFullscreen ? 'Exit full screen (F)' : 'Full screen (F)'} aria-label="Full screen">{appFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>
           <button type="button" className="sl-rail-btn" onClick={() => railAction('settings')} title="Settings and workspace layouts" aria-label="Settings and workspace layouts"><SettingsIcon size={17} /></button>
           <button type="button" className="sl-rail-btn sl-rail-mode" onClick={() => switchInterfaceMode('obs')} title="Switch to OBS Studio Mode" aria-label="Switch to OBS Studio Mode"><Columns2 size={16} /><span>OBS</span></button>
         </div>
@@ -2251,6 +2398,8 @@ export default function StreamingPage() {
           {modeLayout.rightCollapsed && (
             <button type="button" className="sl-top-btn" onClick={() => updateLayout((l) => ({ ...l, rightCollapsed: false }))} title="Show creator sidebar" aria-label="Show creator sidebar"><PanelLeftOpen size={16} /></button>
           )}
+          <button type="button" className={cx('sl-top-btn', layoutOpen && 'active')} onClick={() => setLayoutOpen((v) => !v)} title="Panel layout: pick and rearrange panels (L)" aria-label="Panel layout" data-testid="open-layout-sl"><LayoutGrid size={16} /></button>
+          <button type="button" className={cx('sl-top-btn', appFullscreen && 'active')} onClick={() => void toggleAppFullscreen()} title={appFullscreen ? 'Exit full screen (F)' : 'Full screen (F)'} aria-label="Full screen" data-testid="app-fullscreen-sl">{appFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>
           <button type="button" className={cx('sl-top-btn', settingsOpen && 'active')} onClick={() => { setSettingsTab('interface'); setSettingsOpen(true); }} title="Settings: interface, workspace layout and shortcuts" aria-label="Settings"><SettingsIcon size={16} /></button>
           <button type="button" className="sl-top-btn" onClick={() => { updateLayout((l) => ({ ...l, creatorTab: 'activity', rightCollapsed: false }), 'streamlabs'); }} title="Notifications and event activity" aria-label="Notifications">
             <Bell size={16} />
@@ -2569,41 +2718,58 @@ export default function StreamingPage() {
             </div>
           )}
 
-          {dockHost('history',
-          <section className="st-panel st-history-panel">
-            <div className="st-panel-head">
-              <span className="st-panel-title"><AudioLines size={14} />Recent sessions</span>
-              <span className="mono-small">This server run</span>
+          {/* Streamlabs Mode: mini activity feed above the bottom dock. Hidden by CSS in OBS Studio Mode. */}
+          <div className="sl-feed" data-testid="sl-feed">
+            <div className="sl-feed-head">
+              <strong>Mini Feed</strong>
+              <span className="sl-feed-note">Local events only</span>
+              <button type="button" className="sl-feed-more" onClick={() => updateLayout((l) => ({ ...l, creatorTab: 'activity', rightCollapsed: false }), 'streamlabs')}>Open activity <ChevronRight size={12} /></button>
             </div>
-            {recentTop.length === 0 ? (
-              <p className="st-hint">Sessions you start in this server run appear here. Finished recordings stay in the Asset Library after a restart.</p>
+            {alertLog.length === 0 && recentTop.length === 0 ? (
+              <div className="sl-feed-empty">No local events yet. Run a test alert in Creator → Activity. Real follows, tips, subs and memberships need a platform connection, which is not connected here.</div>
             ) : (
-              <div className="st-history-list" data-testid="stream-history">
-                {recentTop.map((s) => (
-                  <div key={s.id} className="st-history-item">
-                    <div className="st-history-head">
-                      <span className="row gap-6">
-                        <span className={cx('st-hist-dot', s.status === 'error' && 'err')} />
-                        <strong>{sessionKindLabel(s)}</strong>
-                        {s.destinationHost && <span className="mono-small">→ {s.destinationHost}</span>}
-                      </span>
-                      <span className="mono-small">{new Date(s.startedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{typeof s.elapsedMs === 'number' ? ` · ${formatClock(s.elapsedMs / 1000)}` : ''}</span>
-                    </div>
-                    {s.error && <div className="st-result-err">{s.error}</div>}
-                    {!s.error && s.recordingError && <div className="st-result-err">{s.recordingError}</div>}
-                    {s.recordingAsset && (
-                      <div className="row gap-6 wrap">
-                        <span className="truncate grow mono-small" title={s.recordingAsset.name}>{s.recordingAsset.name} · {formatBytes(s.recordingAsset.size)}</span>
-                        <a className="btn btn-sm" href={s.recordingAsset.fileUrl} target="_blank" rel="noreferrer"><ExternalLink size={11} />Open</a>
-                        <a className="btn btn-sm" href={`/api/assets/${s.recordingAsset.id}/download`}><Download size={11} />Download</a>
-                      </div>
-                    )}
+              <div className="sl-feed-list">
+                {alertLog.slice(0, 3).map((ev, i) => (
+                  <div key={`${ev.at}_${i}`} className="sl-feed-row">
+                    <span className="st-alert-dot" style={{ background: ev.accent }} />
+                    <span className="sl-feed-time">{new Date(ev.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="truncate grow"><strong>{ev.title}</strong> · {ev.subtitle}</span>
+                  </div>
+                ))}
+                {alertLog.length === 0 && recentTop.slice(0, 2).map((s) => (
+                  <div key={s.id} className="sl-feed-row">
+                    <span className={cx('st-hist-dot', s.status === 'error' && 'err')} />
+                    <span className="sl-feed-time">{new Date(s.startedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="truncate grow"><strong>{sessionKindLabel(s)}</strong> · {s.width}×{s.height} · {typeof s.elapsedMs === 'number' ? formatClock(s.elapsedMs / 1000) : 'ended'}</span>
                   </div>
                 ))}
               </div>
             )}
-          </section>
-          )}
+          </div>
+
+          {/* Fixed bottom toolbar dock: always visible at the bottom edge of the preview. */}
+          <div className="st-bottom-dock" data-testid="bottom-dock">
+            <div className="st-bottom-tabs" role="tablist" aria-label="Bottom dock panels">
+              <span className="st-bottom-dock-label"><PanelLeftOpen size={11} />BOTTOM</span>
+              {bottomZonePanels.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeBottomPanel === id}
+                  className={cx('st-bottom-tab', activeBottomPanel === id && 'active')}
+                  onClick={() => updateLayout((l) => ({ ...l, bottomActive: id }))}
+                  title={`Show ${PANEL_TITLES[id]} in the bottom dock`}
+                  data-testid={`bottom-tab-${id}`}
+                >
+                  {PANEL_TITLES[id]}
+                </button>
+              ))}
+              {bottomZonePanels.length === 0 && <span className="st-bottom-empty">No bottom panels. Use Layout to move a panel here.</span>}
+              <button type="button" className="st-bottom-layout-btn" onClick={() => setLayoutOpen(true)} title="Pick and arrange panels (hotkey L)"><LayoutGrid size={12} />Layout</button>
+            </div>
+            <div className="st-bottom-body" />
+          </div>
         </section>
 
         {/* Right: controls, inspector, multistream, widgets, stats, mixer and output */}
@@ -3232,38 +3398,45 @@ export default function StreamingPage() {
             </div>
           </section>
           )}
+          {dockHost('history',
+          <section className="st-panel st-history-panel">
+            <div className="st-panel-head">
+              <span className="st-panel-title"><AudioLines size={14} />Recent sessions</span>
+              <span className="mono-small">This server run</span>
+            </div>
+            {recentTop.length === 0 ? (
+              <p className="st-hint">Sessions you start in this server run appear here. Finished recordings stay in the Asset Library after a restart.</p>
+            ) : (
+              <div className="st-history-list" data-testid="stream-history">
+                {recentTop.map((s) => (
+                  <div key={s.id} className="st-history-item">
+                    <div className="st-history-head">
+                      <span className="row gap-6">
+                        <span className={cx('st-hist-dot', s.status === 'error' && 'err')} />
+                        <strong>{sessionKindLabel(s)}</strong>
+                        {s.destinationHost && <span className="mono-small">→ {s.destinationHost}</span>}
+                      </span>
+                      <span className="mono-small">{new Date(s.startedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{typeof s.elapsedMs === 'number' ? ` · ${formatClock(s.elapsedMs / 1000)}` : ''}</span>
+                    </div>
+                    {s.error && <div className="st-result-err">{s.error}</div>}
+                    {!s.error && s.recordingError && <div className="st-result-err">{s.recordingError}</div>}
+                    {s.recordingAsset && (
+                      <div className="row gap-6 wrap">
+                        <span className="truncate grow mono-small" title={s.recordingAsset.name}>{s.recordingAsset.name} · {formatBytes(s.recordingAsset.size)}</span>
+                        <a className="btn btn-sm" href={s.recordingAsset.fileUrl} target="_blank" rel="noreferrer"><ExternalLink size={11} />Open</a>
+                        <a className="btn btn-sm" href={`/api/assets/${s.recordingAsset.id}/download`}><Download size={11} />Download</a>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          )}
         </aside>
 
-        {/* Streamlabs Mode: dock splitter, mini activity feed and creator sidebar. Hidden by CSS in OBS Studio Mode. */}
-        <div className="st-dock-resizer" onPointerDown={(e) => startSplitDrag(e, 'dock')} title="Drag to resize the dock area height" role="separator" aria-label="Resize dock height" aria-orientation="horizontal"><span /></div>
-
-        <div className="sl-feed" data-testid="sl-feed">
-          <div className="sl-feed-head">
-            <strong>Mini Feed</strong>
-            <span className="sl-feed-note">Local events only</span>
-            <button type="button" className="sl-feed-more" onClick={() => updateLayout((l) => ({ ...l, creatorTab: 'activity', rightCollapsed: false }), 'streamlabs')}>Open activity <ChevronRight size={12} /></button>
-          </div>
-          {alertLog.length === 0 && recentTop.length === 0 ? (
-            <div className="sl-feed-empty">No local events yet. Run a test alert in Creator → Activity. Real follows, tips, subs and memberships need a platform connection, which is not connected here.</div>
-          ) : (
-            <div className="sl-feed-list">
-              {alertLog.slice(0, 3).map((ev, i) => (
-                <div key={`${ev.at}_${i}`} className="sl-feed-row">
-                  <span className="st-alert-dot" style={{ background: ev.accent }} />
-                  <span className="sl-feed-time">{new Date(ev.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  <span className="truncate grow"><strong>{ev.title}</strong> · {ev.subtitle}</span>
-                </div>
-              ))}
-              {alertLog.length === 0 && recentTop.slice(0, 2).map((s) => (
-                <div key={s.id} className="sl-feed-row">
-                  <span className={cx('st-hist-dot', s.status === 'error' && 'err')} />
-                  <span className="sl-feed-time">{new Date(s.startedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  <span className="truncate grow"><strong>{sessionKindLabel(s)}</strong> · {s.width}×{s.height} · {typeof s.elapsedMs === 'number' ? formatClock(s.elapsedMs / 1000) : 'ended'}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* Streamlabs Mode: dock splitter and creator sidebar. Hidden by CSS in OBS Studio Mode. */}
+        <div className="st-dock-resizer" onPointerDown={(e) => startSplitDrag(e, 'dock')} title="Drag to resize the bottom dock height" role="separator" aria-label="Resize bottom dock height" aria-orientation="horizontal"><span /></div>
 
         <aside className="sl-creator" data-testid="sl-creator">
           <div className="sl-creator-resize" onPointerDown={(e) => startSplitDrag(e, 'right')} title="Drag to resize the creator sidebar" role="separator" aria-label="Resize creator sidebar" aria-orientation="vertical" />
@@ -3579,6 +3752,135 @@ export default function StreamingPage() {
         </footer>
       )}
 
+      {layoutOpen && (
+        <>
+          <div className="st-layout-scrim" onClick={() => setLayoutOpen(false)} aria-hidden="true" />
+          <aside className="st-layout-drawer" data-testid="layout-drawer" aria-label="Panel layout editor">
+            <div className="st-ld-head">
+              <div>
+                <span className="st-ld-eyebrow">PANEL LAYOUT</span>
+                <strong>{interfaceMode === 'obs' ? 'OBS Studio Mode' : 'Streamlabs Mode'} workspace</strong>
+              </div>
+              <button type="button" className="st-icon-btn" onClick={() => setLayoutOpen(false)} title="Close panel layout (Esc)" aria-label="Close panel layout"><X size={15} /></button>
+            </div>
+            <div className="st-ld-mode">{modeSelector(true)}</div>
+            <div className="st-ld-scroll">
+              <p className="st-hint">Pick the panels you want, then drag them between <strong>Left side</strong>, <strong>Right side</strong> and <strong>Bottom toolbar</strong>. Use the arrows to change their order, the eye to show or hide them, and the box icon to float or dock them. Changes apply live and save in this browser.</p>
+              <div className="st-ld-quick">
+                <button type="button" className="btn btn-sm" onClick={showAllPanels} title="Show every hidden panel in its dock"><Eye size={12} />Show all</button>
+                <button type="button" className="btn btn-sm" onClick={() => updateLayout((l) => ({ ...l, floating: [] }))} disabled={modeLayout.floating.length === 0} title="Dock every floating panel back into its dock zone"><PanelLeftClose size={12} />Dock floating</button>
+                <button type="button" className="btn btn-sm" onClick={() => resetCurrentLayout(interfaceMode)} title="Reset this interface to its default panel layout"><RotateCcw size={12} />Reset layout</button>
+              </div>
+
+              <div className="st-ld-zones">
+                {DOCK_ZONES.map((zone) => {
+                  const ids = panelsInZone(modeLayout, zone.id, { includeHidden: true, includeFloating: true });
+                  const visibleIds = ids.filter((id) => !modeLayout.hidden.includes(id) && !modeLayout.floating.includes(id));
+                  return (
+                    <section
+                      key={zone.id}
+                      className={cx('st-ld-zone', `zone-${zone.id}`)}
+                      data-testid={`layout-zone-${zone.id}`}
+                      onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const raw = layoutDragId || e.dataTransfer.getData('text/plain');
+                        if (STUDIO_PANELS.some((p) => p.id === raw)) setPanelZone(raw as StudioPanelId, zone.id);
+                        setLayoutDragId(null);
+                      }}
+                    >
+                      <header className="st-ld-zone-head">
+                        <strong>{zone.label}</strong>
+                        <span className="mono-small">{visibleIds.length} shown · {ids.length} picked</span>
+                      </header>
+                      {ids.length === 0 && <div className="st-ld-drop">Drag a panel here</div>}
+                      {ids.map((id) => {
+                        const hidden = modeLayout.hidden.includes(id);
+                        const floating = modeLayout.floating.includes(id);
+                        const pos = visibleIds.indexOf(id);
+                        return (
+                          <div
+                            key={id}
+                            className={cx('st-ld-panel', hidden && 'is-off', floating && 'is-float', layoutDragId === id && 'is-dragging')}
+                            draggable
+                            data-testid={`layout-panel-${id}`}
+                            onDragStart={(e) => {
+                              setLayoutDragId(id);
+                              try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); } catch { /* older browsers */ }
+                            }}
+                            onDragEnd={() => setLayoutDragId(null)}
+                            onDragOver={(e) => { e.preventDefault(); }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const raw = layoutDragId || e.dataTransfer.getData('text/plain');
+                              if (STUDIO_PANELS.some((p) => p.id === raw) && raw !== id) reorderPanelBefore(raw as StudioPanelId, id);
+                              setLayoutDragId(null);
+                            }}
+                          >
+                            <span className="st-ld-grip" title={`Drag ${PANEL_TITLES[id]} to move it`}><GripVertical size={14} /></span>
+                            <span className="st-ld-name grow truncate" title={PANEL_TITLES[id]}>{PANEL_TITLES[id]}</span>
+                            <select
+                              className="st-ld-zone-select"
+                              value={zone.id}
+                              onChange={(e) => setPanelZone(id, e.target.value as DockZone)}
+                              aria-label={`Dock zone for ${PANEL_TITLES[id]}`}
+                              title={`Move ${PANEL_TITLES[id]} to another dock`}
+                            >
+                              {DOCK_ZONES.map((z) => <option key={z.id} value={z.id}>{z.id === 'left' ? 'Left' : z.id === 'right' ? 'Right' : 'Bottom'}</option>)}
+                            </select>
+                            {hidden && <em className="st-ld-badge">Hidden</em>}
+                            {floating && <em className="st-ld-badge float">Floating</em>}
+                            <div className="st-ld-actions">
+                              <button type="button" className="st-mini-btn" onClick={() => movePanelWithinZone(id, -1)} disabled={hidden || floating || pos <= 0} title={`Move ${PANEL_TITLES[id]} up`} aria-label={`Move ${PANEL_TITLES[id]} up`}><ChevronUp size={12} /></button>
+                              <button type="button" className="st-mini-btn" onClick={() => movePanelWithinZone(id, 1)} disabled={hidden || floating || pos < 0 || pos >= visibleIds.length - 1} title={`Move ${PANEL_TITLES[id]} down`} aria-label={`Move ${PANEL_TITLES[id]} down`}><ChevronDown size={12} /></button>
+                              <button type="button" className={cx('st-mini-btn', !hidden && 'on')} onClick={() => togglePanelHidden(id)} title={hidden ? `Show ${PANEL_TITLES[id]}` : `Hide ${PANEL_TITLES[id]}`} aria-label={hidden ? `Show ${PANEL_TITLES[id]}` : `Hide ${PANEL_TITLES[id]}`} aria-pressed={!hidden}>{hidden ? <EyeOff size={12} /> : <Eye size={12} />}</button>
+                              <button type="button" className={cx('st-mini-btn', floating && 'on')} onClick={() => (floating ? dockPanel(id) : floatPanel(id))} title={floating ? `Dock ${PANEL_TITLES[id]} back in ${zone.label}` : `Float ${PANEL_TITLES[id]} as a movable window`} aria-label={floating ? `Dock ${PANEL_TITLES[id]}` : `Float ${PANEL_TITLES[id]}`} aria-pressed={floating}>{floating ? <PanelLeftClose size={12} /> : <PanelLeftOpen size={12} />}</button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </section>
+                  );
+                })}
+              </div>
+
+              <section className="st-ld-save">
+                <div className="st-ld-save-title"><strong>Save this layout</strong><span className="mono-small">Saved layouts: {ui.savedLayouts.filter((s) => s.mode === interfaceMode).length}</span></div>
+                <div className="st-ld-save-row">
+                  <input
+                    className="input input-sm grow"
+                    value={layoutName}
+                    maxLength={48}
+                    placeholder={`${interfaceMode === 'obs' ? 'OBS Studio' : 'Streamlabs'} layout name`}
+                    onChange={(e) => setLayoutName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') saveCurrentLayout(); }}
+                    aria-label="Workspace layout name"
+                  />
+                  <button type="button" className="btn btn-sm btn-primary" onClick={saveCurrentLayout} data-testid="drawer-save-layout"><Save size={12} />Save</button>
+                </div>
+                {ui.savedLayouts.filter((s) => s.mode === interfaceMode).length > 0 && (
+                  <div className="st-ld-saved-list">
+                    {ui.savedLayouts.filter((s) => s.mode === interfaceMode).map((entry) => (
+                      <div key={entry.id} className="st-ld-saved-row">
+                        <span className="grow truncate"><strong>{entry.name}</strong></span>
+                        <button type="button" className="btn btn-sm btn-soft" onClick={() => applySavedLayout(entry)}>Apply</button>
+                        <button type="button" className="st-mini-btn" onClick={() => deleteSavedLayout(entry.id)} title={`Delete layout ${entry.name}`} aria-label={`Delete layout ${entry.name}`}><Trash2 size={11} /></button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="st-ld-io">
+                  <button type="button" className="btn btn-sm" onClick={exportWorkspaceLayouts}><Download size={12} />Export layouts</button>
+                  <button type="button" className="btn btn-sm" onClick={() => layoutFileRef.current?.click()}><Upload size={12} />Import layouts</button>
+                </div>
+                {layoutMsg && <p className="st-hint">{layoutMsg}</p>}
+              </section>
+            </div>
+          </aside>
+        </>
+      )}
+
       <div className="st-hosts" ref={hostRef} aria-hidden="true" />
 
       <Modal
@@ -3664,23 +3966,20 @@ export default function StreamingPage() {
                 <button type="button" className="btn btn-sm" onClick={() => resetCurrentLayout()}><RotateCcw size={13} />Reset this mode to default</button>
               </div>
               <div className="st-ws-docks">
-                <div className="st-ws-docks-head"><strong>Panels &amp; docks</strong><span>Show, hide, float or reorder. Drag the title bar of a floating panel to move it; drag its bottom-right corner to resize.</span></div>
-                {modeLayout.dockOrder.map((id, idx) => {
-                  const hidden = modeLayout.hidden.includes(id);
-                  const floating = modeLayout.floating.includes(id);
-                  const primary = PRIMARY_DOCKS[interfaceMode].includes(id);
-                  return (
-                    <div key={id} className={cx('st-ws-dock-row', hidden && 'is-off')} data-testid={`ws-dock-${id}`}>
-                      <span className="st-ws-dock-name">{PANEL_TITLES[id]}{primary && <em>Primary</em>}{floating && <em className="float">Floating</em>}</span>
-                      <div className="st-ws-dock-actions">
-                        <button type="button" className="st-mini-btn" onClick={() => togglePanelHidden(id)} title={hidden ? `Show ${PANEL_TITLES[id]}` : `Hide ${PANEL_TITLES[id]}`}>{hidden ? <Eye size={12} /> : <EyeOff size={12} />}{hidden ? 'Show' : 'Hide'}</button>
-                        <button type="button" className={cx('st-mini-btn', floating && 'on')} onClick={() => (floating ? dockPanel(id) : floatPanel(id))} title={floating ? `Dock ${PANEL_TITLES[id]} back` : `Float ${PANEL_TITLES[id]}`}>{floating ? <PanelLeftClose size={12} /> : <PanelLeftOpen size={12} />}{floating ? 'Dock' : 'Float'}</button>
-                        <button type="button" className="st-mini-btn" onClick={() => updateLayout((l) => { const order = [...l.dockOrder]; const i = order.indexOf(id); const j = i - 1; if (i < 0 || j < 0) return l; [order[i], order[j]] = [order[j], order[i]]; return { ...l, dockOrder: order }; })} disabled={idx === 0} title="Move panel earlier" aria-label={`Move ${PANEL_TITLES[id]} earlier`}><ChevronUp size={12} /></button>
-                        <button type="button" className="st-mini-btn" onClick={() => updateLayout((l) => { const order = [...l.dockOrder]; const i = order.indexOf(id); const j = i + 1; if (i < 0 || j >= order.length) return l; [order[i], order[j]] = [order[j], order[i]]; return { ...l, dockOrder: order }; })} disabled={idx === modeLayout.dockOrder.length - 1} title="Move panel later" aria-label={`Move ${PANEL_TITLES[id]} later`}><ChevronDown size={12} /></button>
-                      </div>
+                <div className="st-ws-docks-head"><strong>Panels &amp; docks</strong><span>Pick panels, drag them between the Left side, Right side and Bottom toolbar, or float and hide them in the Panel Layout editor.</span></div>
+                <div className="st-ws-zone-summary" data-testid="ws-zone-summary">
+                  {DOCK_ZONES.map((zone) => (
+                    <div key={zone.id} className="st-ws-zone-card">
+                      <span>{zone.label}</span>
+                      <strong>{panelsInZone(modeLayout, zone.id).length} shown</strong>
+                      <small className="truncate">{panelsInZone(modeLayout, zone.id).map((id) => PANEL_TITLES[id]).join(', ') || 'Empty'}</small>
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
+                <div className="st-ws-zone-actions">
+                  <button type="button" className="btn btn-primary" onClick={() => { setSettingsOpen(false); setLayoutOpen(true); }} data-testid="open-layout-from-settings"><LayoutGrid size={13} />Open Panel Layout</button>
+                  <span className="st-hint">{modeLayout.floating.length} floating · {modeLayout.hidden.length} hidden</span>
+                </div>
               </div>
             </div>
           )}
@@ -3699,7 +3998,7 @@ export default function StreamingPage() {
                 <button type="button" className="btn btn-sm" onClick={() => layoutFileRef.current?.click()}><Upload size={13} />Import workspace layouts…</button>
                 <button type="button" className="btn btn-sm" onClick={() => { resetCurrentLayout('obs'); resetCurrentLayout('streamlabs'); }}><RotateCcw size={13} />Reset both defaults</button>
               </div>
-              <p className="st-hint">Saved layouts store panel visibility, floating positions, order, preview size, dock height, sidebar state, creator tab and Streamlabs accent. Export includes the current OBS and Streamlabs layouts and all saved layouts. Import replaces the current layouts and adds saved layouts. Scenes, sources, stream keys and mixer data are never in a workspace file and do not change on import.</p>
+              <p className="st-hint">Saved layouts store dock zones (Left, Right, Bottom), panel visibility, floating positions, order, preview size, bottom dock height, sidebar state, creator tab and Streamlabs accent. Export includes the current OBS and Streamlabs layouts and all saved layouts. Import replaces the current layouts and adds saved layouts. Scenes, sources, stream keys and mixer data are never in a workspace file and do not change on import.</p>
               {layoutMsg && <InfoNote>{layoutMsg}</InfoNote>}
               <div className="st-ws-layouts">
                 {ui.savedLayouts.length === 0 ? (
@@ -3837,6 +4136,8 @@ export default function StreamingPage() {
             { keys: ['O'], label: 'OBS Studio Mode only: turn Studio Mode on or off. In Studio Mode, scene clicks load Preview and do not change the Program.' },
             { keys: ['P'], label: 'OBS Studio Mode only: in Studio Mode, take the Preview scene to Program with the selected transition.' },
             { keys: ['V'], label: 'Open or close the Multiview grid of all scenes.' },
+    { keys: ['L'], label: 'Open or close the Panel Layout editor to pick, move, float or hide panels in the Left, Right and Bottom docks.' },
+    { keys: ['F'], label: 'Enter or leave full screen application mode. The whole studio fills the screen with no page scroll.' },
             { keys: ['M'], label: 'Mute or unmute the microphone strip.' },
             { keys: ['N'], label: 'Turn microphone monitoring in headphones on or off.' },
             { keys: ['R'], label: 'Start or stop local recording. If a live stream is running, stop it with the Stop button first.' },

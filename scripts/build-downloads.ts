@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { APP_VERSION, CHANGELOG, CHANGE_KIND_LABEL } from '../src/lib/changelog';
+import { GITHUB_DOWNLOAD_BASE, GITHUB_FEED_URL, GITHUB_INSTALLER_URL, GITHUB_RELEASE_URL } from '../src/lib/release';
 
 const ROOT = resolve(import.meta.dir, '..');
 const OUT_DIR = join(ROOT, 'downloads');
@@ -164,12 +165,49 @@ async function buildWindowsLauncher(outExe: string): Promise<boolean> {
   return true;
 }
 
+async function buildWindowsInstaller(zipPath: string, outExe: string): Promise<boolean> {
+  if (process.platform !== 'win32') {
+    console.warn('[downloads] Not on Windows: MODUS-Setup.exe is skipped. Run the build on Windows to include it.');
+    return false;
+  }
+  const csc = join(process.env.SystemRoot || 'C:/Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+  const src = join(ROOT, 'packaging', 'MODUS-Setup.cs');
+  if (!existsSync(csc) || !existsSync(src)) throw new Error('Cannot build MODUS-Setup.exe: missing packaging/MODUS-Setup.cs or .NET Framework csc.exe.');
+  if (!existsSync(zipPath)) throw new Error('Cannot build MODUS-Setup.exe: the Windows ZIP package is missing.');
+  const dir = join(STAGE_ROOT, 'setup-build');
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  copyFileSync(src, join(dir, 'MODUS-Setup.cs'));
+  rmSync(outExe, { force: true });
+  const args = [
+    '/nologo', '/target:winexe', '/optimize+', `/out:${join(dir, 'MODUS-Setup.exe')}`,
+    '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
+    '/r:System.IO.Compression.dll', '/r:System.IO.Compression.FileSystem.dll',
+    `/resource:${zipPath},MODUS.payload.zip`,
+  ];
+  const iconSrc = join(ROOT, 'public', 'modus-face.png');
+  if (existsSync(iconSrc)) {
+    try {
+      await writeIco(iconSrc, join(dir, 'MODUS.ico'));
+      args.push('/win32icon:MODUS.ico');
+    } catch (e: any) {
+      console.warn('[downloads] Installer icon skipped:', e?.message || e);
+    }
+  }
+  args.push('MODUS-Setup.cs');
+  const res = spawnSync(csc, args, { cwd: dir, encoding: 'utf8' });
+  if (res.status !== 0 || !existsSync(join(dir, 'MODUS-Setup.exe'))) {
+    throw new Error(`Installer compile failed: ${res.stderr || res.stdout || res.error || 'unknown error'}`);
+  }
+  copyFileSync(join(dir, 'MODUS-Setup.exe'), outExe);
+  return true;
+}
+
 function packageReadme(platform: 'windows' | 'linux'): string {
   const start = platform === 'windows'
-    ? 'Quick install: double-click Install MODUS.cmd. It copies MODUS to %LOCALAPPDATA%\\Programs\\MODUS, adds Desktop and Start Menu shortcuts and starts the app. No admin rights are needed. Or double-click MODUS.exe to run from this folder (recommended for a portable copy), or Start MODUS.cmd as a console fallback.'
+    ? 'Quick install from the download page: run MODUS-Setup.exe. It installs automatically to %LOCALAPPDATA%\\Programs\\MODUS, adds Desktop and Start Menu shortcuts, keeps existing data and starts the app. No unzip and no admin rights are needed. In this ZIP: double-click Install MODUS.cmd, or double-click MODUS.exe to run from this folder (portable copy). Start MODUS.cmd is a console fallback.'
     : 'Run: bash start-modus.sh   (or chmod +x start-modus.sh && ./start-modus.sh). MODUS opens your browser when xdg-open is available.';
   const dataPath = platform === 'windows' ? 'data\\' : 'data/';
-  const envLine = platform === 'windows' ? 'notepad .env' : 'nano .env';
   return `MODUS ${APP_VERSION} — ${platform === 'windows' ? 'Windows 10 / 11 x64' : 'Linux x86_64'} portable package
 =====================================================================
 
@@ -189,7 +227,7 @@ With Start MODUS.cmd or on Linux, keep the server window open; press Ctrl+C or
 close the window to stop the server.
 The first start creates the "${dataPath}" folder and the demo workspace.
 Your projects, uploads, settings and backups are stored there.
-${platform === 'windows' ? 'If you used Install MODUS.cmd, the app is in %LOCALAPPDATA%\\Programs\\MODUS (tray menu > Open data folder opens its data folder). To update an installed copy, extract the new package and run Install MODUS.cmd again; your data folder and .env stay in place.\n' : ''}
+${platform === 'windows' ? 'If you used MODUS-Setup.exe or Install MODUS.cmd, the app is in %LOCALAPPDATA%\\Programs\\MODUS (tray menu > Open data folder opens its data folder). To reinstall by hand, run the new MODUS-Setup.exe; your data folder and .env stay in place. Automatic updates install without running setup again.\n' : ''}
 Windows SmartScreen may warn about MODUS.exe because it is a new unsigned app.
 Choose More info > Run anyway if you trust the source of this package.
 
@@ -204,71 +242,27 @@ REQUIREMENTS
 - Optional external engines are separate: ComfyUI, local LLM/Whisper servers,
   Blender, yt-dlp and social platform API keys are not in this package.
 
-OPEN MODUS ON OTHER DEVICES (SAME WI-FI / LAN)
-----------------------------------------------
-The address modus-studio.localhost works ONLY on this computer. Other devices
-must use this computer's network address. Sharing is off by default.
+DOWNLOAD AND UPDATES
+--------------------
+Download MODUS from GitHub Releases:
+  ${GITHUB_INSTALLER_URL}
+  ${GITHUB_RELEASE_URL}
+On Windows, MODUS-Setup.exe is one file: open it once and it installs and opens
+MODUS. No unzip step, no admin rights, no account and no access key are needed.
+The app listens only on this computer by default (http://127.0.0.1:8787/).
 
-1. In this package folder, create or edit a file named ".env" (${envLine}) and add:
-     MODUS_HOST=0.0.0.0
-     MODUS_ACCESS_KEY=replace-with-a-long-random-secret
-   (You can copy .env.example to .env and edit it.)
-2. Restart MODUS.
-3. Open the Download page in the app. It lists the network addresses to use,
-   for example http://192.168.1.20:8787/
-4. On the other device, open that address in any modern browser. Enter the
-   access key when asked. The browser remembers it for 30 days.
-
-WARNING: With MODUS_HOST=0.0.0.0 and no MODUS_ACCESS_KEY, anyone on your network
-can open your studio. Always set a long random MODUS_ACCESS_KEY. On Windows,
-allow MODUS/Bun on Private networks if the firewall asks.
-
-INTERNET ACCESS (OUTSIDE THIS NETWORK)
---------------------------------------
-No public address is created automatically. To reach MODUS from the internet,
-use a secure HTTPS tunnel (for example Cloudflare Tunnel or Tailscale) or a
-reverse proxy on a VPS that points to port 8787 on this computer, and set:
-     MODUS_PUBLIC_URL=https://your-https-address
-Keep MODUS_ACCESS_KEY set. Do not open port 8787 directly without HTTPS and the
-access key. Requests that arrive through a tunnel or from another device must
-enter the access key. Requests on this computer stay keyless.
-
-For social publishing OAuth callbacks, set MODUS_PUBLIC_URL to your HTTPS address.
-
-DEDICATED DOWNLOAD LINKS (while MODUS runs)
--------------------------------------------
-  http://127.0.0.1:8787/download      Download page and remote-access help
-  http://127.0.0.1:8787/get/windows   Direct Windows ZIP download
-  http://127.0.0.1:8787/get/linux     Direct Linux tar.gz download
-  http://127.0.0.1:8787/api/downloads Manifest with sizes and SHA-256 hashes
-When sharing is on, replace 127.0.0.1 with this computer's network address.
-Other devices that open /get/windows or /get/linux can download MODUS for
-themselves (after entering the access key, if it is set).
-
-PUBLIC DOWNLOAD LINK (FOR THE PUBLISHER)
----------------------------------------
-Upload the contents of the downloads folder to any HTTPS static host or GitHub
-Releases: modus-windows-x64.zip, modus-linux-x64.tar.gz and latest.json.
-Keep latest.json next to the package files. Then set in .env on your computer:
-  MODUS_UPDATE_URL=https://your-host/latest.json
-  MODUS_DOWNLOAD_BASE_URL=https://your-host
-For GitHub Releases, use the latest/download folder of your repository as the base:
-  MODUS_DOWNLOAD_BASE_URL=https://github.com/OWNER/REPO/releases/latest/download
-  MODUS_UPDATE_URL=https://github.com/OWNER/REPO/releases/latest/download/latest.json
-Restart MODUS. The Download page then shows the public link and update feed.
-If you build the packages with MODUS_UPDATE_URL or MODUS_DOWNLOAD_BASE_URL set,
-the packages carry that feed as their default and new installs check it without
-any extra setup. Installed copies receive updates from latest.json.
+Updates also come from GitHub Releases. Automatic updates are on by default:
+MODUS checks when it starts and every 10 minutes, downloads a newer version,
+checks its SHA-256 hash, installs it and opens again by itself. You never
+unpack or unzip an update. Turn automatic updates off or on in
+Download & Updates inside the app.
 
 ENVIRONMENT VARIABLES (.env)
 ----------------------------
   MODUS_PORT=8787              Server port
-  MODUS_HOST=127.0.0.1         Bind address (0.0.0.0 shares on the LAN)
-  MODUS_ACCESS_KEY=...         Access key for other devices and tunnels
+  MODUS_HOST=127.0.0.1         Bind address for this computer only
   MODUS_DATA_DIR=...           Optional custom data folder (default: ./data)
   MODUS_PUBLIC_URL=...         Public HTTPS address for OAuth callbacks
-  MODUS_UPDATE_URL=...         Update feed URL (https://.../latest.json)
-  MODUS_DOWNLOAD_BASE_URL=...  Public HTTPS folder with release files
   FFMPEG_PATH=...              Optional path to ffmpeg if it is not on PATH
 
 BACKUP AND MOVE
@@ -280,37 +274,27 @@ a running studio.
 
 UPDATES
 -------
-MODUS can update itself from an update feed named latest.json. The feed lists
-the current version, release notes and each package SHA-256 hash. New packages
-ship with the public MODUS update feed built in and automatic updates are on by
-default. When the internet is available, MODUS checks the feed when it starts
-and every 10 minutes, downloads a newer package, checks its size and SHA-256
-hash, then installs it and restarts by itself. Automatic restarts wait for
-active render jobs, recording imports, workflows and live streams to finish.
-Your package ships with the built-in updater. An update feed is used from the
-first of these that is set:
-  - an update feed URL saved on the Download page (Updates section),
-  - MODUS_UPDATE_URL in .env,
-  - the default feed stored in this package when the publisher built it with a feed.
-Remote feed URLs must use https. Local http addresses are accepted for testing.
-
-Automatic updates are on by default. Turn them off or on in Download -> Updates.
-If you discard a downloaded update, MODUS skips automatic install for that
-version until a newer release appears or you press Download update.
+All MODUS updates are published on GitHub Releases. The built-in updater reads
+ ${GITHUB_FEED_URL}
+Automatic updates are on by default. Turn them off or on in Download & Updates
+inside the app. If you discard a downloaded update, MODUS skips automatic
+install for that version until a newer release appears or you press
+Download & install update.
 
 Manual steps (also work when automatic updates are off):
-1. Open Download (or the tray menu: Check for updates) and press Check for updates.
-2. If a newer version exists, press Download update. MODUS downloads the package
-   and verifies its size and SHA-256 hash.
-3. Press Install and restart. With MODUS.exe, MODUS closes, applies the update and
-   opens again. With Start MODUS.cmd or Linux, stop the server and start MODUS
-   again; the pending update is applied before the server starts.
+1. Open Download & Updates (or the tray menu: Check for updates) and press
+   Check for updates.
+2. If a newer version exists, press Download & install update. MODUS downloads
+   the package from GitHub, verifies its size and SHA-256 hash, then installs it.
+3. With MODUS.exe, MODUS closes, applies the update and opens again. With
+   Start MODUS.cmd or Linux, stop the server and start MODUS again; the pending
+   update is applied before the server starts.
 Updates replace app code and assets only (server, dist, node_modules, seed,
 plugins, src and docs). They never overwrite data/, .env, runtime, MODUS.exe or
 launchers. A package that fails verification is not applied.
-Manual update: download the new package, stop MODUS and extract it to a new
-folder. Copy your old "${dataPath}" folder into the new MODUS folder if you want
-to keep your studio.
+Manual update: on Windows, download the new MODUS-Setup.exe from GitHub Releases
+and open it once. It replaces the app files, keeps your data folder and .env,
+and starts MODUS.
 
 TROUBLESHOOTING
 ---------------
@@ -318,10 +302,8 @@ TROUBLESHOOTING
   http://modus-studio.localhost:8790/ (or http://127.0.0.1:8790/).
 - Cannot open modus-studio.localhost: use http://127.0.0.1:8787/ instead. Some
   systems do not resolve .localhost names; the numeric loopback address works.
-- Other device cannot connect: check both devices are on the same network, the
-  server window is still open, MODUS_HOST=0.0.0.0 is set, and the firewall allows
-  the app on private networks. Use the network address from the Download page.
-- Forgot the access key: open .env on the host computer and read MODUS_ACCESS_KEY.
+- No update appears: check the internet connection and open Download & Updates,
+  then press Check for updates. Updates come from ${GITHUB_RELEASE_URL}
 - The Linux launcher needs execute permission: chmod +x start-modus.sh runtime/bun
 
 THIRD-PARTY COMPONENTS
@@ -398,25 +380,14 @@ const ENV_EXAMPLE = `# MODUS local studio settings. Copy this file to .env and e
 # Server port
 MODUS_PORT=8787
 
-# Bind address. 127.0.0.1 = this computer only. 0.0.0.0 = other devices on your network can connect.
+# Bind address. 127.0.0.1 = this computer only.
 MODUS_HOST=127.0.0.1
 
-# Access key for other devices and tunnel visitors. Set a long random value before enabling MODUS_HOST=0.0.0.0.
-# Loopback requests on this computer do not need the key.
-# MODUS_ACCESS_KEY=replace-with-a-long-random-secret
-
-# Public HTTPS address (for example from Cloudflare Tunnel or a reverse proxy) for OAuth callbacks.
+# Public HTTPS address (for example from a tunnel or reverse proxy) for OAuth callbacks.
 # MODUS_PUBLIC_URL=https://your-https-address
 
 # Optional custom data folder. Default: ./data
 # MODUS_DATA_DIR=
-
-# Optional update feed override. Remote URLs must use https.
-# Packages built for release already have the public update feed built in.
-# MODUS_UPDATE_URL=https://github.com/CVGNetwork/modus-studio/releases/latest/download/latest.json
-
-# Optional public folder that holds the release files (shown as the shareable download link).
-# MODUS_DOWNLOAD_BASE_URL=https://github.com/CVGNetwork/modus-studio/releases/latest/download
 `;
 
 const WIN_INSTALL_CMD = `@echo off\r\nsetlocal\r\ntitle MODUS Studio Setup\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-modus.ps1"\r\nif errorlevel 1 (\r\n  echo.\r\n  pause\r\n)\r\n`;
@@ -439,15 +410,11 @@ function copyProjectFiles(target: string) {
     dependencies: { sharp: SHARP_VERSION },
   }, null, 2));
   writeFileSync(join(target, '.env.example'), ENV_EXAMPLE);
-  // If the publisher builds with a release host set, new installs get that feed
-  // as their default and check for updates without extra setup.
-  const buildFeed = String(process.env.MODUS_UPDATE_URL || '').trim();
-  const buildBase = String(process.env.MODUS_DOWNLOAD_BASE_URL || '').trim().replace(/\/+$/, '');
-  const defaults: Record<string, string> = {};
-  if (buildFeed) defaults.feedUrl = buildFeed;
-  if (buildBase) defaults.publicBaseUrl = buildBase;
-  if (!defaults.feedUrl && defaults.publicBaseUrl) defaults.feedUrl = `${defaults.publicBaseUrl}/latest.json`;
-  if (Object.keys(defaults).length > 0) writeFileSync(join(target, 'update-defaults.json'), JSON.stringify(defaults, null, 2) + '\n');
+  // Every package checks GitHub Releases by default, so new installs update with no setup.
+  const buildFeed = String(process.env.MODUS_UPDATE_URL || '').trim() || GITHUB_FEED_URL;
+  const buildBase = String(process.env.MODUS_DOWNLOAD_BASE_URL || '').trim().replace(/\/+$/, '') || GITHUB_DOWNLOAD_BASE;
+  const defaults: Record<string, string> = { feedUrl: buildFeed, publicBaseUrl: buildBase };
+  writeFileSync(join(target, 'update-defaults.json'), JSON.stringify(defaults, null, 2) + '\n');
   mkdirSync(join(target, 'data'), { recursive: true });
 }
 
@@ -516,6 +483,7 @@ async function main() {
   mkdirSync(OUT_DIR, { recursive: true });
   const builtAt = new Date().toISOString();
   const files: any[] = [];
+  let installerFile: any = null;
 
   const specs: Array<{ platform: 'windows' | 'linux'; filename: string; label: string; minOs: string; bundle: 'zip' | 'tar.gz' }> = [
     { platform: 'windows', filename: 'modus-windows-x64.zip', label: 'Windows 10 / 11 (64-bit)', minOs: 'Windows 10 or Windows 11, 64-bit', bundle: 'zip' },
@@ -545,14 +513,39 @@ async function main() {
       sha256,
       minOs: spec.minOs,
       notes: spec.platform === 'windows'
-        ? 'Standalone package with MODUS.exe (tray icon, own app window, background server, built-in updater), Install MODUS.cmd for Desktop and Start Menu shortcuts, the Bun runtime, MODUS server, built web app, Sharp image engine and demo seed media. No admin rights are needed.'
+        ? 'Update and portable ZIP package with MODUS.exe (tray icon, own app window, background server, built-in updater), Install MODUS.cmd for Desktop and Start Menu shortcuts, the Bun runtime, MODUS server, built web app, Sharp image engine and demo seed media. Used by the automatic updater. For a new install, use MODUS-Setup.exe.'
         : 'Standalone tar.gz package with a start script that opens the browser, the built-in updater, the Bun runtime, MODUS server, built web app, Sharp libvips libraries and demo seed media. Works on x86_64 Linux with glibc or musl.',
       requirements: spec.minOs,
-      launch: spec.platform === 'windows' ? 'Install MODUS.cmd or MODUS.exe' : 'bash start-modus.sh',
+      launch: spec.platform === 'windows' ? 'Run MODUS-Setup.exe (or Install MODUS.cmd in the ZIP)' : 'bash start-modus.sh',
       includes: spec.platform === 'windows'
         ? ['MODUS.exe launcher', 'Install MODUS.cmd shortcuts helper', 'Built-in updater', 'Bun runtime', 'MODUS server', 'Built web app', 'Sharp image engine', 'Demo seed media']
         : ['Auto-start script', 'Built-in updater', 'Bun runtime', 'MODUS server', 'Built web app', 'Sharp image engine', 'Demo seed media'],
     });
+
+    if (spec.platform === 'windows') {
+      const setupPath = join(OUT_DIR, 'MODUS-Setup.exe');
+      const builtSetup = await buildWindowsInstaller(outPath, setupPath);
+      if (builtSetup) {
+        const setupSize = statSync(setupPath).size;
+        const setupSha = sha256File(setupPath);
+        console.log(`[downloads] Built MODUS-Setup.exe (${(setupSize / 1024 / 1024).toFixed(1)} MB) sha256=${setupSha.slice(0, 16)}…`);
+        installerFile = {
+          id: 'windows-installer',
+          platformId: 'windows-installer',
+          platform: 'windows-installer',
+          role: 'installer',
+          label: 'Windows 10 / 11 installer (single file)',
+          filename: 'MODUS-Setup.exe',
+          size: setupSize,
+          sha256: setupSha,
+          minOs: spec.minOs,
+          notes: 'Single-file installer. Run MODUS-Setup.exe: it installs automatically to %LOCALAPPDATA%\\Programs\\MODUS, adds Desktop and Start Menu shortcuts, keeps existing data and .env, and opens MODUS. No unzip step and no admin rights are needed.',
+          requirements: spec.minOs,
+          launch: 'Run MODUS-Setup.exe',
+          includes: ['One-click installer (no unzip)', 'MODUS.exe launcher', 'Built-in updater', 'Bun runtime', 'MODUS server', 'Built web app', 'Sharp image engine', 'Demo seed media'],
+        };
+      }
+    }
   }
 
   const manifest = {
@@ -560,7 +553,7 @@ async function main() {
     builtAt,
     bunVersion: BUN_VERSION,
     sharpVersion: SHARP_VERSION,
-    files,
+    files: installerFile ? [installerFile, ...files] : files,
     feed: { schema: 'modus-update-feed/1', filename: 'latest.json' },
   };
   writeFileSync(join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
@@ -569,13 +562,13 @@ async function main() {
   // (for example GitHub Releases latest/download or any static HTTPS directory).
   const release = CHANGELOG.find((r) => r.version === APP_VERSION) || CHANGELOG[0];
   const notes = release ? [release.title, ...release.items.slice(0, 12).map((i) => `${CHANGE_KIND_LABEL[i.kind]}: ${i.text}`)] : [];
-  const publicBase = (process.env.MODUS_DOWNLOAD_BASE_URL || '').replace(/\/+$/, '');
+  const publicBase = (process.env.MODUS_DOWNLOAD_BASE_URL || '').replace(/\/+$/, '') || GITHUB_DOWNLOAD_BASE;
   const feedFiles = files.map((f) => ({
     platform: f.platform,
     platformId: f.platformId,
     label: f.label,
     filename: f.filename,
-    url: publicBase ? `${publicBase}/${f.filename}` : f.filename,
+    url: `${publicBase}/${f.filename}`,
     size: f.size,
     sha256: f.sha256,
     minOs: f.minOs,
@@ -592,20 +585,19 @@ async function main() {
   const releaseNotes = [
     `MODUS ${APP_VERSION} release files`,
     '',
-    'Upload these files together to one public HTTPS folder (for example GitHub Releases or any static host):',
-    '  - modus-windows-x64.zip',
+    'Published by the GitHub Actions release workflow on every push to main:',
+    ...(installerFile ? ['  - MODUS-Setup.exe (one-file Windows installer, no unzip)'] : []),
+    '  - modus-windows-x64.zip (automatic updater package, kept for installed copies)',
     '  - modus-linux-x64.tar.gz',
-    '  - latest.json (update feed)',
+    '  - latest.json (GitHub update feed)',
+    '  - manifest.json',
     '',
-    'Then set on your computer (in .env) and restart MODUS:',
-    `  MODUS_UPDATE_URL=https://your-host/latest.json`,
-    `  MODUS_DOWNLOAD_BASE_URL=https://your-host`,
-    '',
-    `Share link: https://your-host  (the folder page with the files) or the direct file URLs.`,
-    `Update feed: https://your-host/latest.json`,
+    `Public download link: ${GITHUB_INSTALLER_URL}`,
+    `GitHub Releases: ${GITHUB_RELEASE_URL}`,
+    `Update feed: ${GITHUB_FEED_URL}`,
     '',
     'SHA-256:',
-    ...files.map((f) => `  ${f.filename}  ${f.sha256}  (${f.size} bytes)`),
+    ...(installerFile ? [installerFile, ...files] : files).map((f) => `  ${f.filename}  ${f.sha256}  (${f.size} bytes)`),
     '',
   ].join('\n');
   writeFileSync(join(OUT_DIR, 'RELEASE.txt'), releaseNotes);
@@ -613,7 +605,7 @@ async function main() {
   // Keep staging out of the project folder; temp staging can stay for faster rebuilds or be cleaned by the OS.
   console.log(`[downloads] Manifest written: ${join(OUT_DIR, 'manifest.json')}`);
   console.log(`[downloads] Update feed written: ${join(OUT_DIR, 'latest.json')}`);
-  console.log(`[downloads] Done. Downloads are served at /download, /get/windows and /get/linux.`);
+  console.log(`[downloads] Done. GitHub Releases publish MODUS-Setup.exe, packages and latest.json.`);
 }
 
 main().catch((err) => {

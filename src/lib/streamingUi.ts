@@ -23,6 +23,13 @@ export const STUDIO_PANELS: { id: StudioPanelId; label: string }[] = [
   { id: 'history', label: 'Recent Sessions' },
 ];
 
+export type DockZone = 'left' | 'right' | 'bottom';
+export const DOCK_ZONES: { id: DockZone; label: string }[] = [
+  { id: 'left', label: 'Left side' },
+  { id: 'right', label: 'Right side' },
+  { id: 'bottom', label: 'Bottom toolbar' },
+];
+
 export type CreatorTab = 'dashboard' | 'activity' | 'alerts' | 'chat' | 'health';
 export const CREATOR_TABS: { id: CreatorTab; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
@@ -38,6 +45,10 @@ export type StudioModeLayout = {
   hidden: StudioPanelId[];
   floating: StudioPanelId[];
   dockOrder: StudioPanelId[];
+  /** Where each panel sits in the fixed app frame. Hidden and floating panels keep their zone as the dock target. */
+  zones: Record<StudioPanelId, DockZone>;
+  /** Panel shown in the bottom toolbar dock. */
+  bottomActive: StudioPanelId;
   floatingPos: Partial<Record<StudioPanelId, FloatingRect>>;
   previewPct: number;
   dockHeight: number;
@@ -70,6 +81,16 @@ const STORAGE_KEY = 'modus.streaming.ui.v1';
 const PANEL_IDS = STUDIO_PANELS.map((p) => p.id);
 const OBS_ORDER: StudioPanelId[] = ['scenes', 'sources', 'mixer', 'controls', 'props', 'filters', 'widgets', 'stats', 'multistream', 'output', 'history'];
 const SL_ORDER: StudioPanelId[] = ['scenes', 'sources', 'mixer', 'props', 'filters', 'controls', 'widgets', 'stats', 'multistream', 'output', 'history'];
+const OBS_ZONES: Record<StudioPanelId, DockZone> = {
+  scenes: 'left', sources: 'left', filters: 'left',
+  controls: 'right', props: 'right', output: 'right', history: 'right',
+  mixer: 'bottom', widgets: 'bottom', multistream: 'bottom', stats: 'bottom',
+};
+const SL_ZONES: Record<StudioPanelId, DockZone> = {
+  scenes: 'left', sources: 'left', filters: 'left',
+  props: 'right', controls: 'right', output: 'right', history: 'right',
+  mixer: 'bottom', widgets: 'bottom', multistream: 'bottom', stats: 'bottom',
+};
 
 const clampNum = (v: unknown, min: number, max: number, fallback: number) => {
   const n = Number(v);
@@ -86,6 +107,17 @@ function sanitizePanelList(value: unknown): StudioPanelId[] {
 function sanitizeOrder(value: unknown): StudioPanelId[] {
   const out = sanitizePanelList(value);
   for (const id of PANEL_IDS) if (!out.includes(id)) out.push(id);
+  return out;
+}
+
+function sanitizeZones(value: unknown, fallback: Record<StudioPanelId, DockZone>): Record<StudioPanelId, DockZone> {
+  const out = { ...fallback };
+  if (!value || typeof value !== 'object') return out;
+  const raw = value as Record<string, unknown>;
+  for (const id of PANEL_IDS) {
+    const z = raw[id];
+    if (z === 'left' || z === 'right' || z === 'bottom') out[id] = z;
+  }
   return out;
 }
 
@@ -112,6 +144,8 @@ export function defaultModeLayout(mode: StreamingMode): StudioModeLayout {
       hidden: ['controls', 'filters', 'widgets', 'stats', 'multistream', 'output', 'history'],
       floating: [],
       dockOrder: [...SL_ORDER],
+      zones: { ...SL_ZONES },
+      bottomActive: 'mixer',
       floatingPos: {},
       previewPct: 100,
       dockHeight: 280,
@@ -128,6 +162,8 @@ export function defaultModeLayout(mode: StreamingMode): StudioModeLayout {
     hidden: [],
     floating: [],
     dockOrder: [...OBS_ORDER],
+    zones: { ...OBS_ZONES },
+    bottomActive: 'mixer',
     floatingPos: {},
     previewPct: 88,
     dockHeight: 300,
@@ -157,10 +193,22 @@ export function sanitizeModeLayout(raw: unknown, mode: StreamingMode): StudioMod
   const d = raw as Record<string, unknown>;
   const creatorTab = CREATOR_TABS.some((t) => t.id === d.creatorTab) ? d.creatorTab as CreatorTab : base.creatorTab;
   const accent = /^#[0-9a-f]{6}$/i.test(String(d.accent || '')) ? String(d.accent) : base.accent;
+  const zones = sanitizeZones(d.zones, base.zones);
+  const hidden = sanitizePanelList(d.hidden);
+  const floating = sanitizePanelList(d.floating);
+  let bottomActive: StudioPanelId = PANEL_IDS.includes(d.bottomActive as StudioPanelId) ? d.bottomActive as StudioPanelId : base.bottomActive;
+  if (zones[bottomActive] !== 'bottom') {
+    const firstBottom = PANEL_IDS.find((id) => zones[id] === 'bottom' && !hidden.includes(id) && !floating.includes(id))
+      || PANEL_IDS.find((id) => zones[id] === 'bottom')
+      || bottomActive;
+    bottomActive = firstBottom;
+  }
   return {
-    hidden: sanitizePanelList(d.hidden),
-    floating: sanitizePanelList(d.floating),
+    hidden,
+    floating,
     dockOrder: sanitizeOrder(d.dockOrder),
+    zones,
+    bottomActive,
     floatingPos: sanitizeFloatingPos(d.floatingPos),
     previewPct: clampNum(d.previewPct, 50, 100, base.previewPct),
     dockHeight: clampNum(d.dockHeight, 170, 480, base.dockHeight),
@@ -191,7 +239,6 @@ function sanitizeSavedLayouts(raw: unknown): SavedStudioLayout[] {
       layout: sanitizeModeLayout(s.layout, mode),
       savedAt: Number.isFinite(Number(s.savedAt)) ? Number(s.savedAt) : Date.now(),
     });
-    if (out.length >= 30) break;
   }
   return out;
 }

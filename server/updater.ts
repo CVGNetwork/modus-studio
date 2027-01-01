@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DATA_DIR } from './db';
 import { APP_VERSION } from '../src/lib/changelog';
+import { GITHUB_DOWNLOAD_BASE, GITHUB_FEED_URL } from '../src/lib/release';
 
 const ROOT = join(import.meta.dir, '..');
 export const UPDATES_DIR = join(DATA_DIR, 'updates');
@@ -79,7 +80,7 @@ export type UpdateStatus = {
   standalone: boolean;
   launcherRunning: boolean;
   feedUrl: string;
-  feedSource: 'config' | 'env' | 'package' | 'none';
+  feedSource: 'env' | 'package' | 'default' | 'none';
   feedConfigured: boolean;
   publicBaseUrl: string;
   autoRestartSupported: boolean;
@@ -117,11 +118,11 @@ function normalizeFeedUrl(raw: unknown): string {
 }
 
 type AutoAttempt = { version: string; at: string };
-type UpdateConfig = { feedUrl: string; autoUpdate: boolean; skippedVersion: string; autoAttempt: AutoAttempt | null };
+type UpdateConfig = { autoUpdate: boolean; skippedVersion: string; autoAttempt: AutoAttempt | null };
 
 function readConfig(): UpdateConfig {
   try {
-    if (!existsSync(CONFIG_FILE)) return { feedUrl: '', autoUpdate: true, skippedVersion: '', autoAttempt: null };
+    if (!existsSync(CONFIG_FILE)) return { autoUpdate: true, skippedVersion: '', autoAttempt: null };
     const data = JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
     const rawAttempt = data?.autoAttempt;
     let autoAttempt: AutoAttempt | null = null;
@@ -130,25 +131,24 @@ function readConfig(): UpdateConfig {
       const at = String(rawAttempt.at || '').trim();
       if (version && at) autoAttempt = { version, at };
     }
+    // Saved feed URLs from older builds are ignored. Updates always come from GitHub.
     return {
-      feedUrl: String(data?.feedUrl || '').trim(),
       autoUpdate: data?.autoUpdate !== false,
       skippedVersion: String(data?.skippedVersion || '').trim().replace(/^v/i, ''),
       autoAttempt,
     };
   } catch {
-    return { feedUrl: '', autoUpdate: true, skippedVersion: '', autoAttempt: null };
+    return { autoUpdate: true, skippedVersion: '', autoAttempt: null };
   }
 }
 
 function writeConfig(next: UpdateConfig): void {
-  if (!next.feedUrl && next.autoUpdate && !next.skippedVersion && !next.autoAttempt) {
+  if (next.autoUpdate && !next.skippedVersion && !next.autoAttempt) {
     rmSync(CONFIG_FILE, { force: true });
     return;
   }
   mkdirSync(DATA_DIR, { recursive: true });
   const data: Record<string, unknown> = { autoUpdate: next.autoUpdate };
-  if (next.feedUrl) data.feedUrl = next.feedUrl;
   if (next.skippedVersion) data.skippedVersion = next.skippedVersion;
   if (next.autoAttempt) data.autoAttempt = next.autoAttempt;
   writeFileSync(CONFIG_FILE, JSON.stringify(data, null, 2) + '\n');
@@ -174,26 +174,23 @@ function readPackagedDefaults(): { feedUrl: string; publicBaseUrl: string } {
   }
 }
 
-/** Effective feed URL: saved studio setting, then MODUS_UPDATE_URL, then the packaged default. */
+/** Effective feed URL: explicit environment override, then packaged default, then GitHub Releases. */
 export function getConfiguredFeedUrl(): string {
-  const saved = readConfig().feedUrl;
-  if (saved) return saved;
   const env = String(process.env.MODUS_UPDATE_URL || '').trim();
   if (env) return env;
-  return readPackagedDefaults().feedUrl;
+  return readPackagedDefaults().feedUrl || GITHUB_FEED_URL;
 }
 
-function feedSource(): 'config' | 'env' | 'package' | 'none' {
-  if (readConfig().feedUrl) return 'config';
+function feedSource(): 'env' | 'package' | 'default' | 'none' {
   if (String(process.env.MODUS_UPDATE_URL || '').trim()) return 'env';
   if (readPackagedDefaults().feedUrl) return 'package';
-  return 'none';
+  return 'default';
 }
 
 export function getPublicBaseUrl(): string {
   const env = String(process.env.MODUS_DOWNLOAD_BASE_URL || process.env.MODUS_PUBLIC_URL || '').trim().replace(/\/+$/, '');
   if (env) return env;
-  return readPackagedDefaults().publicBaseUrl;
+  return readPackagedDefaults().publicBaseUrl || GITHUB_DOWNLOAD_BASE;
 }
 
 export function versionParts(version: string): number[] {
@@ -325,16 +322,6 @@ export function getUpdateStatus(): UpdateStatus {
       message: autoMessage,
     },
   };
-}
-
-export async function setUpdateFeed(url: string): Promise<UpdateStatus> {
-  const normalized = normalizeFeedUrl(url);
-  updateConfig({ feedUrl: normalized, skippedVersion: '', autoAttempt: null });
-  cachedCheck = null;
-  autoCycleStatus = 'idle';
-  autoCycleMessage = '';
-  if (normalized && readConfig().autoUpdate) kickAutoUpdateSoon(800);
-  return getUpdateStatus();
 }
 
 export function setAutoUpdate(enabled: boolean): UpdateStatus {

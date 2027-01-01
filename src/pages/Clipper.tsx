@@ -4,13 +4,17 @@ import {
   Scissors, Film, Play, Check, X, Trash2, Download, RefreshCw, MonitorPlay, Share2, Wand2,
   Clock, AlertTriangle, Save, ExternalLink, Sparkles, LayoutTemplate, Plus, Scan,
   Search, ArrowUp, ArrowDown, ChevronLeft, ChevronRight, RotateCcw, ListPlus,
+  Star, ThumbsUp, ThumbsDown, MessageSquare, Flag, Library, Settings2, Filter, Upload,
 } from 'lucide-react';
 import { PageHeader, Badge, Spinner, InfoNote, EmptyState, AssetPicker, AssetThumb, ProgressBar } from '../components/ui';
 import { api, runJob, fmtTime, formatBytes, timeAgo } from '../lib/api';
 import { useAuth, useWorkspace, useToast } from '../lib/store';
 import type { Asset, Clip } from '../lib/types';
+import ClipperPro from '../components/clipper/ClipperPro';
+import { ClipWhy, CATEGORIES } from '../components/clipper/ClipIntel';
 import '../styles/clipper.css';
 import '../styles/pro-clipper.css';
+import '../styles/clipper-intel.css';
 
 const PROFILES: { value: string; label: string; hint: string }[] = [
   { value: 'universal', label: 'Universal', hint: 'Balanced loudness + scene cuts' },
@@ -22,10 +26,19 @@ const PROFILES: { value: string; label: string; hint: string }[] = [
   { value: 'custom', label: 'Custom', hint: 'Name your own profile (uses universal weighting)' },
 ];
 
-const ASPECTS: { value: '9:16' | '1:1' | '16:9'; label: string; hint: string }[] = [
+const ASPECTS: { value: string; label: string; hint: string }[] = [
   { value: '9:16', label: '9:16 Vertical', hint: '1080 × 1920 — Shorts, TikTok, Reels' },
+  { value: '4:5', label: '4:5 Portrait', hint: '1080 × 1350 — Portrait feed posts' },
   { value: '1:1', label: '1:1 Square', hint: '1080 × 1080 — Feed posts' },
   { value: '16:9', label: '16:9 Wide', hint: '1920 × 1080 — YouTube' },
+];
+const DURATION_PRESETS: { value: string; label: string }[] = [
+  { value: '', label: 'Auto' }, { value: '15', label: '15 s' }, { value: '30', label: '30 s' },
+  { value: '60', label: '60 s' }, { value: '90', label: '90 s' }, { value: '180', label: '3 min' },
+];
+const CAPTION_STYLES = [
+  { value: 'clean', label: 'Clean' }, { value: 'bold', label: 'Bold' }, { value: 'karaoke', label: 'Karaoke word highlight' },
+  { value: 'gaming', label: 'Gaming pop' }, { value: 'boxed', label: 'Boxed' },
 ];
 
 const EDIT_TEMPLATES: { value: string; label: string; hint: string }[] = [
@@ -259,16 +272,30 @@ export default function Clipper() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
+  const [tab, setTab] = useState<'studio' | 'find' | 'library' | 'setup'>('studio');
   const [profile, setProfile] = useState('universal');
-  const [customProfile, setCustomProfile] = useState('');
+  const [profilesData, setProfilesData] = useState<any[]>([]);
+  const [contentProfiles, setContentProfiles] = useState<{ id: string; label: string; description?: string }[]>([]);
+  const [contentProfile, setContentProfile] = useState('universal');
   const [count, setCount] = useState(5);
   const [minDur, setMinDur] = useState(8);
   const [maxDur, setMaxDur] = useState(18);
+  const [durationPreset, setDurationPreset] = useState('');
+  const [speechEnabled, setSpeechEnabled] = useState(true);
+  const [llmTranscript, setLlmTranscript] = useState(true);
+  const [chatText, setChatText] = useState('');
+  const [chatFileName, setChatFileName] = useState('');
+  const [chatOffset, setChatOffset] = useState('');
+  const [excludeCategories, setExcludeCategories] = useState<string[]>([]);
+  const [excludeRanges, setExcludeRanges] = useState('');
+  const [preMargin, setPreMargin] = useState('');
+  const [postMargin, setPostMargin] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const [analyzing, setAnalyzing] = useState(false);
   const [analyzeElapsed, setAnalyzeElapsed] = useState(0);
   const [analysisError, setAnalysisError] = useState('');
-  const [analysis, setAnalysis] = useState<{ duration: number; events: { time: number; energy: number; scene: number; speech?: number; motion?: number }[]; stats?: { speechSeconds?: number; silenceSeconds?: number; sceneCuts?: number; peakEnergy?: number } } | null>(null);
+  const [analysis, setAnalysis] = useState<any>(null);
   const [engine, setEngine] = useState('');
 
   // Auto-crop stream element candidates (saved per video) and optional vision pass.
@@ -276,6 +303,8 @@ export default function Clipper() {
   const [elementsEngine, setElementsEngine] = useState('');
   const [elementsScanning, setElementsScanning] = useState(false);
   const [useVision, setUseVision] = useState(true);
+  const [whisperReady, setWhisperReady] = useState(false);
+  const [whisperConfigured, setWhisperConfigured] = useState(false);
   const [llm, setLlm] = useState<{ configured: boolean; reachable: boolean; model: string; url: string } | null>(null);
 
   const loadLlm = useCallback(async () => {
@@ -283,18 +312,31 @@ export default function Clipper() {
       const d = await api('/api/ai/status');
       const l = d?.llm || {};
       setLlm({ configured: Boolean(l.configured), reachable: Boolean(l.reachable), model: String(l.model || ''), url: String(l.url || '') });
+      setWhisperConfigured(Boolean(d?.whisper?.configured));
+      setWhisperReady(Boolean(d?.whisper?.configured && d?.whisper?.reachable));
     } catch {
       setLlm((prev) => prev || { configured: false, reachable: false, model: '', url: '' });
+      setWhisperConfigured(false);
+      setWhisperReady(false);
     }
+  }, []);
+
+  const loadProfiles = useCallback(async () => {
+    try {
+      const d = await api('/api/clipper/profiles');
+      setProfilesData(d.profiles || []);
+      setContentProfiles(d.contentProfiles || []);
+    } catch { /* old servers may not expose profiles; the built-in fallback list below still works */ }
   }, []);
 
   useEffect(() => {
     loadLlm();
+    loadProfiles();
     // Settings live in another kept-alive tab, so refresh the LLM status when the window gains focus.
-    const onFocus = () => { loadLlm(); };
+    const onFocus = () => { loadLlm(); loadProfiles(); };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [loadLlm]);
+  }, [loadLlm, loadProfiles]);
 
   useEffect(() => {
     if (!analyzing) return;
@@ -312,6 +354,19 @@ export default function Clipper() {
 
   const [aspects, setAspects] = useState<Record<string, string>>({});
   const [templates, setTemplates] = useState<Record<string, string>>({});
+  const [whyId, setWhyId] = useState<string | null>(null);
+  const [ratingBusy, setRatingBusy] = useState<string | null>(null);
+  const [markerBusy, setMarkerBusy] = useState(false);
+  const [markerCategory, setMarkerCategory] = useState('memorable');
+  // Export enhancements shared by single, queue and manual exports.
+  const [burnCaptions, setBurnCaptions] = useState(false);
+  const [captionStyle, setCaptionStyle] = useState('bold');
+  const [captionsProfanity, setCaptionsProfanity] = useState('mask');
+  const [audioLevel, setAudioLevel] = useState(true);
+  const [denoise, setDenoise] = useState(false);
+  const [customW, setCustomW] = useState('');
+  const [customH, setCustomH] = useState('');
+  const pendingOpenRef = useRef<string | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [exportJob, setExportJob] = useState<any>(null);
   const [exportError, setExportError] = useState('');
@@ -341,14 +396,14 @@ export default function Clipper() {
   const [currentTime, setCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
   const [manualDur, setManualDur] = useState(12);
-  const [manualAspect, setManualAspect] = useState<'9:16' | '1:1' | '16:9'>('9:16');
+  const [manualAspect, setManualAspect] = useState('9:16');
   const [manualTemplate, setManualTemplate] = useState('clean');
   const [manualTitle, setManualTitle] = useState('');
 
   // Frame sections (source regions + output layout) and edit templates
   const [layout, setLayout] = useState<LayoutState>(() => ({ preset: 'full', sections: LAYOUT_PRESETS[0].build(), borders: true }));
   const [selectedSectionId, setSelectedSectionId] = useState('main');
-  const [mapAspect, setMapAspect] = useState<'9:16' | '1:1' | '16:9'>('9:16');
+  const [mapAspect, setMapAspect] = useState('9:16');
   const [videoBox, setVideoBox] = useState({ left: 0, top: 0, width: 0, height: 0 });
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -360,10 +415,27 @@ export default function Clipper() {
   const loadClips = useCallback(async (assetId: string, pid: string) => {
     setClipsLoading(true);
     try {
+      const pendingTarget = pendingOpenRef.current;
       const params = new URLSearchParams({ assetId });
-      if (pid) params.set('projectId', pid);
+      // Opening a clip from Find or Library should find it even if it belongs to another project.
+      if (pid && !pendingTarget) params.set('projectId', pid);
       const data = await api(`/api/clips?${params.toString()}`);
-      setClips(data.clips || []);
+      const list: Clip[] = data.clips || [];
+      setClips(list);
+      const target = pendingTarget;
+      if (target) {
+        pendingOpenRef.current = null;
+        const found = list.find((c) => c.id === target);
+        if (found) {
+          setFilter('all'); setSearch(''); setMinScore(0); setSelectedIds(new Set()); setCursorId(target);
+          window.setTimeout(() => {
+            try { cardRefs.current[target]?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* older browsers */ }
+            previewClipRef.current = target; previewEndRef.current = found.end;
+            const v = videoRef.current;
+            if (v) { try { v.currentTime = found.start; } catch { /* ignore */ } v.play().catch(() => {}); }
+          }, 350);
+        }
+      }
     } catch (e: any) {
       toast.error(e?.message || 'Could not load clips.');
     } finally {
@@ -632,18 +704,27 @@ export default function Clipper() {
     setSelectedIds(new Set());
     setCursorId(null);
     setBatchQueue([]);
+    setWhyId(null);
   };
 
-  const profileEffective = profile === 'custom' ? 'custom' : profile;
-  const profileIsCustom = profile === 'custom';
+  const openClipInStudio = async (clip: Clip) => {
+    try {
+      const data = await api(`/api/assets/${clip.asset_id}`);
+      const a: Asset | null = data?.asset || null;
+      if (!a) throw new Error('The source video asset was not found.');
+      pendingOpenRef.current = clip.id;
+      pickSource([a]);
+      setTab('studio');
+      toast.info(`Opened "${clip.title || 'clip'}" in Studio.`);
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not open the clip in Studio.');
+    }
+  };
+
   const llmConfigured = Boolean(llm?.configured);
 
   const analyze = async () => {
     if (!source) return;
-    if (profile === 'custom' && !customProfile.trim()) {
-      toast.error('Type a name for the custom profile first.');
-      return;
-    }
     loadLlm();
     setAnalyzing(true);
     setAnalysisError('');
@@ -653,12 +734,22 @@ export default function Clipper() {
       const data = await api('/api/clipper/analyze', {
         body: {
           assetId: source.id,
-          profile: profileEffective,
+          gameProfile: profile,
+          contentProfile,
           count,
           minDur,
           maxDur: Math.max(minDur, maxDur),
-          projectId: projectId || undefined,
+          durationPreset: durationPreset ? Number(durationPreset) : undefined,
+          speech: speechEnabled,
+          llmTranscript: speechEnabled && llmTranscript,
           vision: useVision,
+          chatText: chatText.trim() || undefined,
+          chatStartOffset: chatOffset.trim() !== '' && Number.isFinite(Number(chatOffset)) ? Number(chatOffset) : undefined,
+          excludeCategories: excludeCategories.length ? excludeCategories : undefined,
+          excludeRanges: excludeRanges.trim() || undefined,
+          preMargin: preMargin.trim() !== '' && Number.isFinite(Number(preMargin)) ? Number(preMargin) : undefined,
+          postMargin: postMargin.trim() !== '' && Number.isFinite(Number(postMargin)) ? Number(postMargin) : undefined,
+          projectId: projectId || undefined,
         },
       });
       setAnalysis(data.analysis || null);
@@ -737,6 +828,61 @@ export default function Clipper() {
     }
   };
 
+  const rateClip = async (clip: Clip, verdict: 'good' | 'bad') => {
+    if (!canWrite) { toast.error('Your role cannot rate clips.'); return; }
+    setRatingBusy(clip.id);
+    try {
+      await api('/api/clipper/feedback', { body: { clipId: clip.id, verdict } });
+      toast.success(verdict === 'good' ? 'Saved as a Good example. It adjusts future scores when a category has at least 2 ratings.' : 'Saved as a Bad example. It adjusts future scores when a category has at least 2 ratings.');
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not save feedback.');
+    } finally { setRatingBusy(null); }
+  };
+
+  const toggleFavoriteClip = async (clip: Clip) => {
+    if (!canWrite) { toast.error('Your role cannot change favorites.'); return; }
+    setRatingBusy(clip.id);
+    try {
+      const data = await api(`/api/clips/${clip.id}`, { body: { favorite: !clip.favorite } });
+      setClips((prev) => prev.map((c) => (c.id === clip.id ? { ...c, ...data.clip } : c)));
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not update favorite.');
+    } finally { setRatingBusy(null); }
+  };
+
+  const applySuggestion = (clip: Clip) => {
+    const sug = clip.suggestions || {};
+    if (sug.title) updateLocalClip(clip.id, { title: sug.title.slice(0, 100) });
+    if (sug.template) setTemplates((prev) => ({ ...prev, [clip.id]: sug.template as string }));
+    if (sug.aspect && ASPECTS.some((a) => a.value === sug.aspect)) setAspects((prev) => ({ ...prev, [clip.id]: sug.aspect as string }));
+    toast.info('Applied the suggested title and format. Save the clip edits before export.');
+  };
+
+  const markMoment = async () => {
+    if (!source || !canWrite) return;
+    const pre = preMargin.trim() !== '' && Number.isFinite(Number(preMargin)) ? Math.max(0, Math.min(30, Number(preMargin))) : 4;
+    const post = postMargin.trim() !== '' && Number.isFinite(Number(postMargin)) ? Math.max(1, Math.min(60, Number(postMargin))) : 8;
+    setMarkerBusy(true);
+    try {
+      const data = await api('/api/clipper/markers', {
+        body: {
+          assetId: source.id, projectId: projectId || undefined, time: Number(currentTime.toFixed(2)), pre, post,
+          title: manualTitle.trim() || undefined, category: markerCategory,
+        },
+      });
+      const clip: Clip = data.clip;
+      if (clip?.suggestions?.template) setTemplates((prev) => ({ ...prev, [clip.id]: clip.suggestions?.template as string }));
+      if (clip?.suggestions?.aspect) setAspects((prev) => ({ ...prev, [clip.id]: clip.suggestions?.aspect as string }));
+      setFilter('pending'); setSearch(''); setMinScore(0);
+      await loadClips(source.id, projectId);
+      setCursorId(clip.id);
+      window.setTimeout(() => { try { cardRefs.current[clip.id]?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { /* ignore */ } }, 300);
+      toast.success(`Marked a moment at ${fmtTime(currentTime)} and added it as a clip candidate.`);
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not add the marker.');
+    } finally { setMarkerBusy(false); }
+  };
+
   const previewClip = (clip: Clip) => {
     const v = videoRef.current;
     if (!v) return;
@@ -756,7 +902,7 @@ export default function Clipper() {
     }
   };
 
-  const exportRange = async (key: string, start: number, end: number, aspect: string, title: string, template: string) => {
+  const exportRange = async (key: string, start: number, end: number, aspect: string, title: string, template: string, clipId?: string) => {
     if (!source) return;
     if (end <= start + 0.4) {
       toast.error('The clip end must be at least 0.5 seconds after the start.');
@@ -766,6 +912,9 @@ export default function Clipper() {
       toast.error('Tick at least one frame section before export.');
       return;
     }
+    const cw = Number(customW) || 0, ch = Number(customH) || 0;
+    if ((cw > 0) !== (ch > 0)) { toast.error('Enter both custom width and height, or leave both empty.'); return; }
+    if (cw > 0 && (cw < 240 || ch < 240 || cw > 3840 || ch > 3840)) { toast.error('Custom size must be 240–3840 pixels on each side.'); return; }
     setExportingKey(key);
     setExportJob(null);
     setExportError('');
@@ -783,11 +932,21 @@ export default function Clipper() {
           borders: currentLayout.borders,
         },
         projectId: projectId || undefined,
+        clipId,
+        audioLevel, denoise,
+        ...(burnCaptions && whisperReady ? { captions: true, captionStyle, profanity: captionsProfanity } : {}),
+        ...(cw > 0 && ch > 0 ? { width: Math.round(cw), height: Math.round(ch) } : {}),
       }, (j) => setExportJob(j));
       const asset: Asset | undefined = done.asset || done.output?.asset;
       if (!asset) throw new Error('The export finished without an output asset.');
+      if (clipId) {
+        setClips((prev) => prev.map((c) => (c.id === clipId ? {
+          ...c, exported_asset_id: asset.id, export_status: 'exported', exportedAssetId: asset.id,
+          exportedFileUrl: asset.fileUrl, exportedDownloadUrl: `/api/assets/${asset.id}/download`, exportedThumbUrl: `/api/assets/${asset.id}/thumb`,
+        } : c)));
+      }
       setExportResults((prev) => [{ key: `${key}-${Date.now()}`, title: title || 'Clip', aspect, template, asset }, ...prev].slice(0, 6));
-      toast.success('Clip exported and saved to the library.');
+      toast.success(done.captions?.burned ? `Clip exported with ${done.captions.cues} burned caption cue${done.captions.cues === 1 ? '' : 's'} and saved to the library.` : 'Clip exported and saved to the library.');
     } catch (e: any) {
       setExportError(e?.message || 'Clip export failed.');
       toast.error(e?.message || 'Clip export failed.');
@@ -802,7 +961,7 @@ export default function Clipper() {
       if (filter !== 'all' && c.status !== filter) return false;
       if (Number(c.score) < minScore) return false;
       if (!q) return true;
-      return `${c.title} ${c.profile} ${(c.tags || []).join(' ')}`.toLowerCase().includes(q);
+      return `${c.title} ${c.profile} ${c.category || ''} ${c.classification || ''} ${c.summary || ''} ${c.quote || ''} ${(c.tags || []).join(' ')} ${(c.reasons || []).join(' ')}`.toLowerCase().includes(q);
     });
     const byScore = (a: Clip, b: Clip) => b.score - a.score || a.start - b.start;
     if (sortBy === 'longest') return list.sort((a, b) => (b.end - b.start) - (a.end - a.start) || byScore(a, b));
@@ -825,7 +984,7 @@ export default function Clipper() {
     return map;
   }, [clips]);
 
-  const events = analysis?.events || [];
+  const events: { time: number; energy: number; scene: number; speech?: number; motion?: number }[] = analysis?.events || [];
   const maxEventIdx = 180;
   const shownEvents = events.length > maxEventIdx ? events.filter((_, i) => i % Math.ceil(events.length / maxEventIdx) === 0) : events;
   const durationForManual = analysis?.duration || videoDuration || 0;
@@ -988,6 +1147,9 @@ export default function Clipper() {
     if (!source) return;
     if (!canWrite) { toast.error('Your role cannot export clips.'); return; }
     if (exportingKey) { toast.info('Wait for the single clip export to finish first.'); return; }
+    const cw = Number(customW) || 0, ch = Number(customH) || 0;
+    if ((cw > 0) !== (ch > 0)) { toast.error('Enter both custom width and height, or leave both empty.'); return; }
+    if (cw > 0 && (cw < 240 || ch < 240 || cw > 3840 || ch > 3840)) { toast.error('Custom size must be 240–3840 pixels on each side.'); return; }
     const snapshot = queueRef.current.filter((q) => q.status === 'queued');
     if (!snapshot.length) { toast.info('No queued clips. Queue approved or selected candidates first.'); return; }
     setQueueRunning(true);
@@ -1013,9 +1175,17 @@ export default function Clipper() {
             borders: item.layout.borders,
           },
           projectId: projectId || undefined,
+          clipId: item.clipId,
+          audioLevel, denoise,
+          ...(burnCaptions && whisperReady ? { captions: true, captionStyle, profanity: captionsProfanity } : {}),
+          ...(cw > 0 && ch > 0 ? { width: Math.round(cw), height: Math.round(ch) } : {}),
         }, (j) => setBatchQueue((prev) => prev.map((q) => (q.id === item.id ? { ...q, progress: Number(j.progress) || 0, jobId: j.id } : q))));
         const asset: Asset | undefined = doneJob.asset || doneJob.output?.asset;
         if (!asset) throw new Error('The export finished without an output asset.');
+        setClips((prev) => prev.map((c) => (c.id === item.clipId ? {
+          ...c, exported_asset_id: asset.id, export_status: 'exported', exportedAssetId: asset.id,
+          exportedFileUrl: asset.fileUrl, exportedDownloadUrl: `/api/assets/${asset.id}/download`, exportedThumbUrl: `/api/assets/${asset.id}/thumb`,
+        } : c)));
         setBatchQueue((prev) => prev.map((q) => (q.id === item.id ? { ...q, status: 'done', progress: 100, asset } : q)));
         setExportResults((prev) => [{ key: `${item.id}-${Date.now()}`, title: item.title, aspect: item.aspect, template: item.template, asset }, ...prev].slice(0, 6));
         exported++;
@@ -1073,18 +1243,33 @@ export default function Clipper() {
         eyebrow="PRODUCE · AUTO CLIPPER"
         title="Auto Clipper"
         icon={<Scissors size={20} />}
-        subtitle="Find, rank and export highlight moments from gameplay or stream recordings of any length. Score loudness-jump reactions, label kills, deaths and streamer reactions with an optional vision model, auto-crop HUD, chat, webcam or other stream panels with check boxes, then export vertical Shorts, Reels, TikToks or horizontal highlights."
+        subtitle="Multi-mode highlight intelligence for gameplay, streams, podcasts, reactions and more. Score every moment with 15 factors, preserve context, find clips with natural-language search, learn from your ratings and entered stats, burn captions, level audio and export platform-ready clips."
         actions={
           <>
-            <Badge tone="green" dot>Ranked highlight engine</Badge>
+            <Badge tone="green" dot>Highlight Intelligence Engine</Badge>
             <Link to="/renders" className="btn"><MonitorPlay size={15} />Render Center</Link>
             <Link to="/social" className="btn"><Share2 size={15} />Social Publisher</Link>
           </>
         }
       />
 
+      <div className="clip-hub-tabs" role="tablist" aria-label="Auto Clipper sections">
+        {([
+          ['studio', 'Studio', <Scissors size={14} key="i" />], ['find', 'Find', <Wand2 size={14} key="i" />],
+          ['library', 'Library', <Library size={14} key="i" />], ['setup', 'Setup', <Settings2 size={14} key="i" />],
+        ] as [typeof tab, string, React.ReactNode][]).map(([id, label, icon]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={`clip-hub-tab ${tab === id ? 'active' : ''}`} onClick={() => setTab(id)}>
+            {icon}{label}
+          </button>
+        ))}
+      </div>
+
+      {tab !== 'studio' ? (
+        <ClipperPro mode={tab} canWrite={canWrite} projectId={projectId} onOpen={openClipInStudio} />
+      ) : (
+      <>
       <InfoNote tone="amber" icon={<AlertTriangle size={15} />}>
-        <strong>How detection works:</strong> MODUS scans the file locally with FFmpeg (loudness, speech/silence, scene cuts and loudness-jump reaction peaks), scores each moment for the game profile and ranks the candidates #1, #2 and so on. Kills, deaths, other game events and streamer reactions get labels only when the vision pass runs with a vision-capable local LLM set in Settings; the model looks at 3 frames per moment, so its labels are guesses to review. Without it you get signal tags such as reaction spike, fast action, commentary and quiet beat. Stream panels (HUD, health bar, chat, webcam or VTuber) are found by a layout scan or the vision model and offered as auto-crop check boxes: tick to add, untick to remove. Frame sections and edit templates are applied at export time by FFmpeg; the player above shows the source video, not the finished edit. Always review and trim each candidate before you export.
+        <strong>How detection works:</strong> MODUS combines local FFmpeg signals (loudness, silence/speech activity, scene cuts, reaction peaks) with optional Whisper transcript analysis, optional local LLM transcript/vision scoring, imported chat logs and game keyword rules. Every candidate gets 15 factor scores, a classification, reasons and evidence, and duplicate detections merge into one clip. Kills, deaths, reactions and game events are labelled only when real transcript, chat, rule or vision evidence exists; model labels are guesses from 3 frames and must be reviewed. Chat spikes alone never prove a moment is interesting. Analysis runs locally; Whisper and LLM calls go only to the endpoints you configure. Always preview and trim before export.
       </InfoNote>
 
       {!source ? (
@@ -1240,6 +1425,18 @@ export default function Clipper() {
                   </button>
                 </div>
                 <div className="field-hint">Scrub the preview to the moment you want, then export. The end is clamped to the video length ({fmtTime(durationForManual)}). The template hint: {templateHint(manualTemplate) || 'No effects.'}</div>
+                <div className="clip-manual-row ci-marker-row">
+                  <label className="field clip-manual-field clip-manual-aspect">
+                    <span className="label">MARK AS</span>
+                    <select className="select input-sm" value={markerCategory} onChange={(e) => setMarkerCategory(e.target.value)} disabled={analyzing}>
+                      {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </label>
+                  <div className="field-hint grow">Mark moment adds a clip candidate around the playhead using your lead-in and tail (default 4 s before, 8 s after) at score 85, classification Manual marker. Collect good moments while you watch, then review and export them.</div>
+                  <button type="button" className="btn btn-sm clip-manual-btn" onClick={() => void markMoment()} disabled={!canWrite || markerBusy || analyzing || Boolean(exportingKey) || queueRunning} title="Add the current playhead as a clip candidate">
+                    {markerBusy ? <Spinner size={13} /> : <Flag size={13} />}Mark moment
+                  </button>
+                </div>
               </div>
 
               {exportingKey && exportJob && (exportJob.status === 'queued' || exportJob.status === 'running') && (
@@ -1285,16 +1482,48 @@ export default function Clipper() {
 
               <div className="clip-setup-grid">
               <div className="clip-setup-col clip-setup-profiles">
-              <div className="field">
-                <span className="label">GAME PROFILE</span>
-                <div className="clip-profile-grid">
-                  {PROFILES.map((p) => (
-                    <button key={p.value} type="button" className={`preset-card ${profile === p.value ? 'active' : ''}`} onClick={() => setProfile(p.value)} disabled={analyzing}>
-                      <strong>{p.label}</strong>
-                      <span>{p.hint}</span>
-                    </button>
+              <label className="field">
+                <span className="label">CONTENT MODEL (SCORING PROFILE)</span>
+                <select className="select input-sm" value={contentProfile} onChange={(e) => setContentProfile(e.target.value)} disabled={analyzing}>
+                  {(contentProfiles.length ? contentProfiles : [{ id: 'universal', label: 'Universal' }]).map((p) => (
+                    <option key={p.id} value={p.id}>{p.label}</option>
                   ))}
+                </select>
+                <span className="field-hint">{contentProfiles.find((p) => p.id === contentProfile)?.description || 'Balances the 15 scoring factors for this kind of content. Change profiles in Setup.'}</span>
+              </label>
+
+              <label className="field">
+                <span className="label">GAME / RECOGNITION PROFILE</span>
+                <select className="select input-sm" value={profile} onChange={(e) => setProfile(e.target.value)} disabled={analyzing}>
+                  {profilesData.length ? profilesData.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name}{p.builtin ? '' : ' (custom)'}</option>
+                  )) : PROFILES.filter((p) => p.value !== 'custom').map((p) => (
+                    <option key={p.value} value={p.value}>{p.label}</option>
+                  ))}
+                </select>
+                <span className="field-hint">
+                  {profilesData.find((p) => p.id === profile)?.description || 'Event rules, margins and default length for this game or content.'} Add, import or edit rules in the <strong>Setup</strong> tab.
+                </span>
+              </label>
+
+              <div className="clip-vision-box">
+                <label className="clip-check">
+                  <input type="checkbox" checked={speechEnabled} onChange={(e) => setSpeechEnabled(e.target.checked)} disabled={analyzing} />
+                  <span>Speech analysis: Whisper transcript, quotes and spoken keywords</span>
+                </label>
+                <div className="field-hint">
+                  {whisperReady
+                    ? 'Uses your configured Whisper endpoint for word timings, quotes, speech keywords and caption export. The transcript is cached per video.'
+                    : whisperConfigured
+                      ? 'Whisper is configured but not reachable now. Cached transcripts may still be used; new transcription and caption export need the endpoint to respond.'
+                      : 'No Whisper endpoint is configured, so speech scores, quotes and speech keywords are skipped. Add one in Settings → Connectors. Audio and scene signals still work.'}
                 </div>
+                {llmConfigured && (
+                  <label className="clip-check ci-subcheck">
+                    <input type="checkbox" checked={llmTranscript} onChange={(e) => setLlmTranscript(e.target.checked)} disabled={!speechEnabled || analyzing} />
+                    <span>LLM scans transcript windows for funny, dramatic and story moments {llm?.reachable ? '' : '(endpoint not reachable now)'}</span>
+                  </label>
+                )}
               </div>
 
               <div className="clip-vision-box">
@@ -1305,23 +1534,15 @@ export default function Clipper() {
                 <div className="field-hint">
                   {llmConfigured ? (
                     llm?.reachable ? (
-                      <>Uses your local LLM endpoint (<strong>{llm.model}</strong>) on 3 frames per moment. Model labels are guesses; review them. Frames go only to that endpoint.</>
+                      <>Uses your local LLM endpoint (<strong>{llm.model}</strong>) on 3 frames per top candidate. The model labels events, reactions, humor and a likely game as guesses; review them. Frames go only to that endpoint.</>
                     ) : (
-                      <>Your local LLM endpoint (<strong>{llm?.model || 'configured'}</strong>) is not reachable now. The pass may fail; signal tags are used instead.</>
+                      <>Your local LLM endpoint (<strong>{llm?.model || 'configured'}</strong>) is not reachable now. The pass may fail; signal and speech evidence are used instead.</>
                     )
                   ) : (
-                    <>No local LLM endpoint is set up, so kills and deaths cannot be labelled. Analysis still finds reaction spikes from loudness jumps and scene signals. Add a vision-capable model (image input) in Settings → Local LLM.</>
+                    <>No local LLM endpoint is set up, so visual events and streamer reactions are not labelled. Analysis still uses audio, scene, speech, chat and rule signals. Add a vision-capable model (image input) in Settings → Local LLM.</>
                   )}
                 </div>
               </div>
-
-              {profile === 'custom' && (
-                <label className="field">
-                  <span className="label">CUSTOM PROFILE NAME</span>
-                  <input className="input" maxLength={40} placeholder="e.g. Wasteland boss runs" value={customProfile} onChange={(e) => setCustomProfile(e.target.value)} />
-                  <span className="field-hint">Stored with the clip list. Weighting falls back to the universal profile until a dedicated recognizer is added.</span>
-                </label>
-              )}
               </div>
 
               <div className="clip-setup-col">
@@ -1330,16 +1551,29 @@ export default function Clipper() {
                 <input className="range" type="range" min={1} max={20} step={1} value={count} onChange={(e) => setCount(Number(e.target.value))} disabled={analyzing} />
               </label>
 
+              <div className="field">
+                <span className="label">TARGET LENGTH</span>
+                <div className="ci-chip-row">
+                  {DURATION_PRESETS.map((p) => (
+                    <button key={p.value} type="button" disabled={analyzing} className={`clip-chip ${durationPreset === p.value ? 'active' : ''}`}
+                      onClick={() => { setDurationPreset(p.value); if (p.value) { const n = Number(p.value); setMinDur(Math.max(3, n - 3)); setMaxDur(Math.min(300, n + 5)); } }}>
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <span className="field-hint">Auto uses the content model length. Presets set a target length; the engine still looks for context before and after the event.</span>
+              </div>
+
               <div className="form-grid">
                 <label className="field range-field">
                   <div className="range-head"><span className="label">MIN LENGTH</span><span className="range-value mono">{minDur}s</span></div>
                   <input className="range" type="range" min={3} max={60} step={1} value={minDur} disabled={analyzing}
-                    onChange={(e) => { const v = Number(e.target.value); setMinDur(v); if (maxDur < v) setMaxDur(v); }} />
+                    onChange={(e) => { setDurationPreset(''); const v = Number(e.target.value); setMinDur(v); if (maxDur < v) setMaxDur(v); }} />
                 </label>
                 <label className="field range-field">
                   <div className="range-head"><span className="label">MAX LENGTH</span><span className="range-value mono">{maxDur}s</span></div>
-                  <input className="range" type="range" min={minDur} max={180} step={1} value={Math.max(minDur, maxDur)} disabled={analyzing}
-                    onChange={(e) => setMaxDur(Number(e.target.value))} />
+                  <input className="range" type="range" min={minDur} max={300} step={1} value={Math.max(minDur, maxDur)} disabled={analyzing}
+                    onChange={(e) => { setDurationPreset(''); setMaxDur(Number(e.target.value)); }} />
                 </label>
               </div>
 
@@ -1372,7 +1606,69 @@ export default function Clipper() {
                   <div className="fs-12 muted">{engine}</div>
                 </div>
               )}
+              {Array.isArray(analysis?.warnings) && analysis.warnings.length > 0 && (
+                <div className="ci-warn-list" role="status">
+                  {analysis.warnings.map((w: string, i: number) => (
+                    <div key={i} className="inline-warn"><AlertTriangle size={12} /><span>{w}</span></div>
+                  ))}
+                </div>
+              )}
+              {analysis?.pipeline && (
+                <div className="field-hint ci-pipeline">
+                  Signal candidates {analysis.pipeline.signalCandidates} · speech {analysis.pipeline.speechCandidates || 0} · keyword {analysis.pipeline.keywordCandidates || 0} · duplicates merged {analysis.pipeline.merged || 0} · excluded {analysis.pipeline.skippedExcluded || 0} · vision examined {analysis.pipeline.visionExamined || 0}, skipped {analysis.pipeline.visionSkipped || 0}
+                  {analysis.gameGuess ? ` · likely game from vision: ${analysis.gameGuess.name} (${Math.round(Number(analysis.gameGuess.confidence || 0) * 100)}%)` : ''}
+                </div>
+              )}
               </div>
+              </div>
+              <div className="ci-analyze-advanced">
+                <button type="button" className="btn btn-sm" onClick={() => setShowAdvanced((v) => !v)} disabled={analyzing}>
+                  <Filter size={13} />{showAdvanced ? 'Hide' : 'Show'} context, exclusions, chat log & timing
+                </button>
+                {showAdvanced && (
+                  <div className="ci-adv-grid">
+                    <div className="ci-adv-col">
+                      <span className="label">CONTEXT TIMING</span>
+                      <div className="form-grid">
+                        <label className="field"><span className="label">LEAD-IN (S)</span><input className="input input-sm mono" type="number" min={0} max={15} placeholder="auto" value={preMargin} onChange={(e) => setPreMargin(e.target.value)} disabled={analyzing} /></label>
+                        <label className="field"><span className="label">TAIL (S)</span><input className="input input-sm mono" type="number" min={0} max={15} placeholder="auto" value={postMargin} onChange={(e) => setPostMargin(e.target.value)} disabled={analyzing} /></label>
+                      </div>
+                      <div className="field-hint">Blank uses the content/game profile margins. Lead-in keeps the setup before the event; tail keeps the reaction or payoff after it.</div>
+                      <label className="field">
+                        <span className="label">EXCLUDE TIME RANGES</span>
+                        <input className="input input-sm" placeholder="12:30-14:00, 00:45-01:10" value={excludeRanges} onChange={(e) => setExcludeRanges(e.target.value)} disabled={analyzing} />
+                        <span className="field-hint">Skip private, sensitive or boring sections. Use m:ss-m:ss or seconds; separate ranges with commas. Candidates that overlap an excluded range 40% or more are dropped.</span>
+                      </label>
+                    </div>
+                    <div className="ci-adv-col">
+                      <span className="label">EXCLUDE CATEGORIES</span>
+                      <div className="ci-chip-row">
+                        {CATEGORIES.map((c) => (
+                          <button key={c} type="button" disabled={analyzing} className={`clip-chip ${excludeCategories.includes(c) ? 'active' : ''}`}
+                            onClick={() => setExcludeCategories((prev) => prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c])}>{c}</button>
+                        ))}
+                      </div>
+                      <div className="field-hint">Candidates resolved to a ticked category are skipped (for example music or gameplay). Categories come from real evidence, not guesses. To ignore ordinary gameplay for one search, ask in the Find tab.</div>
+                      <div className="field-hint">Exclusion preserves evidence: the pipeline count shows how many candidates were skipped.</div>
+                    </div>
+                    <div className="ci-adv-col">
+                      <span className="label">CHAT LOG IMPORT</span>
+                      <div className="row gap-8 ci-chat-file">
+                        <label className="btn btn-sm"><Upload size={12} />Load chat file<input type="file" accept=".txt,.log,.json,.jsonl,.csv" hidden onChange={async (e) => {
+                          const f = e.target.files?.[0] || null; e.currentTarget.value = '';
+                          if (!f) return;
+                          if (f.size > 2 * 1024 * 1024) { toast.error('Chat log is larger than 2 MB. Split it or paste a section.'); return; }
+                          try { const text = await f.text(); setChatText(text); setChatFileName(f.name); toast.success(`Loaded ${f.name} (${formatBytes(f.size)}) for the next analysis.`); } catch { toast.error('Could not read that chat file.'); }
+                        }} /></label>
+                        {chatFileName && <span className="mono-small muted truncate ci-chat-name" title={chatFileName}>{chatFileName}</span>}
+                        {chatText && <button type="button" className="btn btn-sm" onClick={() => { setChatText(''); setChatFileName(''); }} disabled={analyzing}>Clear</button>}
+                      </div>
+                      <textarea className="input input-sm ci-chat-text" rows={3} maxLength={2000000} value={chatText} disabled={analyzing} onChange={(e) => { setChatText(e.target.value); setChatFileName(''); }} placeholder="Or paste chat here: [12:34] user: message, JSON, JSONL or CSV with time + text…" aria-label="Chat log text" />
+                      <label className="field"><span className="label">CHAT START OFFSET (S)</span><input className="input input-sm mono" type="number" step={0.1} placeholder="0" value={chatOffset} onChange={(e) => setChatOffset(e.target.value)} disabled={analyzing} /></label>
+                      <div className="field-hint">Supported: JSON/JSONL with text + time fields, CSV, or lines with [h:mm:ss], clock times or seconds. Offset shifts chat times onto video time. Lines without timestamps are ignored. Chat spikes add audience evidence; they never prove a clip is good by themselves.</div>
+                    </div>
+                  </div>
+                )}
               </div>
             </aside>
 
@@ -1732,6 +2028,42 @@ export default function Clipper() {
                 </div>
               </div>
 
+              <div className="clip-pro-preset-row ci-export-row">
+                <div className="clip-pro-group">
+                  <span className="label">EXPORT ENHANCEMENTS</span>
+                  <label className="clip-check" title={whisperReady ? 'Burn word-timed captions with Whisper' : 'Burn captions needs a Whisper endpoint in Settings → Connectors'}>
+                    <input type="checkbox" checked={burnCaptions} disabled={!whisperReady} onChange={(e) => setBurnCaptions(e.target.checked)} />
+                    <span>Burn captions</span>
+                  </label>
+                  <select className="select input-sm" value={captionStyle} onChange={(e) => setCaptionStyle(e.target.value)} disabled={!burnCaptions || !whisperReady} aria-label="Caption style">
+                    {CAPTION_STYLES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  </select>
+                  <select className="select input-sm" value={captionsProfanity} onChange={(e) => setCaptionsProfanity(e.target.value)} disabled={!burnCaptions || !whisperReady} aria-label="Profanity handling" title="Profanity handling for burned captions">
+                    <option value="keep">Profanity: keep</option>
+                    <option value="mask">Profanity: mask</option>
+                    <option value="remove">Profanity: remove</option>
+                  </select>
+                  <label className="clip-check" title="Loudness normalization on the exported audio">
+                    <input type="checkbox" checked={audioLevel} onChange={(e) => setAudioLevel(e.target.checked)} />
+                    <span>Level audio</span>
+                  </label>
+                  <label className="clip-check" title="Light FFmpeg afftdn noise reduction">
+                    <input type="checkbox" checked={denoise} onChange={(e) => setDenoise(e.target.checked)} />
+                    <span>Denoise</span>
+                  </label>
+                  <span className="ci-size-field">
+                    <span className="label">CUSTOM W × H</span>
+                    <input className="input input-sm mono" type="number" min={240} max={3840} step={2} placeholder="auto" value={customW} onChange={(e) => setCustomW(e.target.value)} aria-label="Custom width" />
+                    <span className="muted">×</span>
+                    <input className="input input-sm mono" type="number" min={240} max={3840} step={2} placeholder="auto" value={customH} onChange={(e) => setCustomH(e.target.value)} aria-label="Custom height" />
+                  </span>
+                </div>
+                <span className="field-hint ci-enhance-hint">
+                  {whisperReady ? 'Burn captions uses Whisper word timings (segment timing fallback) and applies to single, queue and manual exports.' : whisperConfigured ? 'Burn captions needs the Whisper endpoint to be reachable now. Check Settings → Connectors. Audio leveling works without it.' : 'Burn captions needs a Whisper endpoint in Settings → Connectors. Audio leveling works without it.'}
+                  {' '}Custom size overrides the aspect size (even numbers, 240–3840); leave both empty to use the aspect size.
+                </span>
+              </div>
+
               <div className="clip-pro-queue-row">
                 <div className="clip-pro-group">
                   <span className="label">BATCH EXPORT QUEUE</span>
@@ -1873,6 +2205,9 @@ export default function Clipper() {
                         </button>
                         <span className="clip-card-rank" title={`Rank #${rank} by highlight score`}>#{rank}</span>
                         <span className="clip-card-score" title="Highlight score">{Math.round(clip.score)}</span>
+                        <button type="button" className={`clip-card-fav ${clip.favorite ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); void toggleFavoriteClip(clip); }} disabled={!canWrite || ratingBusy === clip.id} title={clip.favorite ? 'Remove favorite' : 'Mark as favorite'} aria-label="Toggle favorite">
+                          <Star size={13} fill={clip.favorite ? 'currentColor' : 'none'} />
+                        </button>
                       </div>
 
                       <div className="clip-card-body">
@@ -1886,6 +2221,21 @@ export default function Clipper() {
                           />
                           <Badge tone={statusTone(clip.status)} dot>{clip.status}</Badge>
                         </div>
+
+                        {(clip.classification || clip.category || clip.source) && (
+                          <div className="ci-card-badges">
+                            {clip.classification && <span className={`tag ci-class-tag ${/Legendary|Exceptional/i.test(clip.classification) ? 'ci-class-hot' : /High-value/i.test(clip.classification) ? 'ci-class-good' : ''}`}>{clip.classification}</span>}
+                            {clip.category && <span className="tag">{clip.category}</span>}
+                            {clip.source && <span className="tag ci-source-tag">{clip.source}</span>}
+                          </div>
+                        )}
+
+                        {(clip.summary || clip.quote) && (
+                          <div className="ci-card-summary">
+                            {clip.quote && <q>“{clip.quote}”</q>}
+                            {clip.summary && <span>{clip.summary}</span>}
+                          </div>
+                        )}
 
                         <div className="clip-card-times">
                           <label className="field clip-time-field">
@@ -1912,6 +2262,8 @@ export default function Clipper() {
                           {(clip.tags || []).map((t) => <span key={t} className="tag">{t}</span>)}
                           <span className="tag">{clip.profile}</span>
                           {template !== 'clean' && <span className="tag clip-tag-template" title={templateHint(template)}>{templateLabel(template)}</span>}
+                          {clip.exported_asset_id && <span className="tag cl-tag-ok">exported</span>}
+                          {clip.favorite && <span className="tag"><Star size={10} /> favorite</span>}
                           {isDirty && <span className="tag clip-tag-dirty">unsaved edits</span>}
                           {batchQueue.some((q) => q.clipId === clip.id && (q.status === 'queued' || q.status === 'running')) && <span className="tag clip-tag-queue">in export queue</span>}
                         </div>
@@ -1920,6 +2272,15 @@ export default function Clipper() {
                           <div className="tool-row">
                             <button className="btn btn-sm" onClick={() => previewClip(clip)}>
                               <Play size={13} />{isPreviewing ? 'Playing range' : 'Preview'}
+                            </button>
+                            <button className="btn btn-sm" onClick={() => setWhyId(whyId === clip.id ? null : clip.id)} title="Show reasons, evidence, suggestions and 15-factor scores">
+                              <Sparkles size={13} />{whyId === clip.id ? 'Hide why' : 'Why this clip'}
+                            </button>
+                            <button className="btn btn-sm" onClick={() => void rateClip(clip, 'good')} disabled={!canWrite || ratingBusy === clip.id} title="Teach MODUS this is a good clip (needs 2 ratings per category to adjust scores)">
+                              <ThumbsUp size={13} />Good
+                            </button>
+                            <button className="btn btn-sm" onClick={() => void rateClip(clip, 'bad')} disabled={!canWrite || ratingBusy === clip.id} title="Teach MODUS this is a weak clip (needs 2 ratings per category to adjust scores)">
+                              <ThumbsDown size={13} />Bad
                             </button>
                             {isDirty && (
                               <button className="btn btn-sm btn-soft" onClick={() => saveClip(clip)} disabled={savingId === clip.id}>
@@ -1954,15 +2315,26 @@ export default function Clipper() {
                             </select>
                             <button
                               className="btn btn-primary btn-sm"
-                              onClick={() => exportRange(clip.id, Number(clip.start), Number(clip.end), aspect, clip.title, template)}
+                              onClick={() => exportRange(clip.id, Number(clip.start), Number(clip.end), aspect, clip.title, template, clip.id)}
                               disabled={!canWrite || isDirty || Boolean(exportingKey) || queueRunning}
                               title={isDirty ? 'Save edits first' : 'Render this clip into the library'}
                             >
                               {isExporting ? <Spinner size={13} /> : <Download size={13} />}
                               {isExporting ? 'Exporting…' : 'Export clip'}
                             </button>
+                            {clip.exported_asset_id && (
+                              <a className="btn btn-sm" href={clip.exportedDownloadUrl || `/api/assets/${clip.exported_asset_id}/download`} onClick={(e) => e.stopPropagation()} title="Download the last exported video">
+                                <Download size={13} />Download export
+                              </a>
+                            )}
                           </div>
                         </div>
+
+                        {whyId === clip.id && (
+                          <div className="ci-why-box">
+                            <ClipWhy clip={clip} onApply={() => applySuggestion(clip)} />
+                          </div>
+                        )}
 
                         <div className="clip-card-foot mono-small">
                           <span>{ASPECTS.find((a) => a.value === aspect)?.hint}</span>
@@ -1979,9 +2351,11 @@ export default function Clipper() {
           </div>
 
           <InfoNote tone="neutral">
-            <strong>Publishing:</strong> exported clips go to the Asset Library and Render Center. Open <Link to="/social" className="accent">Social Publisher</Link> to create platform kits, or send a clip to the <Link to="/captions" className="accent">Caption Studio</Link> for burned-in subtitles first.
+            <strong>Publishing:</strong> exported clips go to the Asset Library and Render Center. Use the <strong>Library</strong> tab to download exported clips, enter real performance numbers, or create a draft/scheduled post from an exported clip. Open <Link to="/social" className="accent">Social Publisher</Link> to connect accounts and manage publishing; nothing posts without connected accounts and your approval setup. X/Twitter, live capture, OBS/Twitch/Kick APIs and game telemetry are not built into Auto Clipper.
           </InfoNote>
         </>
+      )}
+      </>
       )}
 
       <AssetPicker

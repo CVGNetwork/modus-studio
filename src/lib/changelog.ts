@@ -2,7 +2,7 @@
 // The server (/api/system, /api/settings) and the client (sidebar, Settings,
 // What's New page) all read the version from here.
 
-export const APP_VERSION = '1.26.0';
+export const APP_VERSION = '1.29.1';
 export const APP_VERSION_SHORT = APP_VERSION.split('.').slice(0, 2).join('.');
 export const APP_RELEASED = '2027-01-01';
 
@@ -27,6 +27,58 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 };
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.29.1',
+    date: '2027-01-01',
+    title: 'GitHub-Only Downloads, One-File Windows Install and Automatic GitHub Updates',
+    summary:
+      'Downloads and updates now go through GitHub Releases only. The Download & Updates page no longer hosts files on the local server, no longer shows LAN or access-key panels, and no longer asks for a feed URL. Windows users get one file, MODUS-Setup.exe, from GitHub Releases: open it once and it installs and opens MODUS with no unzip step, no account and no access key. Updates check, download, verify and install from the GitHub latest release feed, and automatic updates are on by default. The Download & Updates link shows an Update label when GitHub has a newer release. Every push to main rebuilds and republishes the GitHub Release, so current and future releases live on GitHub. Limits: browsers cannot run a download without the user opening the file once, and the installer and launcher are unsigned so Windows SmartScreen may warn.',
+    items: [
+      { kind: 'updated', text: 'Download & Updates page rebuilt for GitHub Releases only: one-file Windows download button, GitHub release link, update status, automatic update toggle and release notes. Local package hosting panels, LAN addresses, access-key controls, public share-link checklist and feed URL form are removed.' },
+      { kind: 'new', text: 'GitHub update feed built into every package and used by default. Saved feed URLs from older builds are ignored, so updates always come from GitHub Releases.' },
+      { kind: 'updated', text: 'Local package download routes (/api/downloads, /get/windows, /get/windows-zip, /get/linux) and the update feed form endpoint are removed. /download stays as the GitHub download and updates page.' },
+      { kind: 'new', text: 'The Download & Updates sidebar link and menu card show an Update label when a newer release is available on GitHub.' },
+      { kind: 'updated', text: 'Windows Update button now downloads and installs an update with one press. Automatic updates still download in the background, verify SHA-256 and install and restart without a second press. Linux packages keep updating from the same GitHub feed.' },
+    ],
+  },
+  {
+    version: '1.29.0',
+    date: '2027-01-01',
+    title: 'Auto Clipper Highlight Intelligence Engine, AI Find, Library & Learning',
+    summary:
+      'Auto Clipper is now a multi-mode highlight platform. It combines local FFmpeg signals with optional Whisper transcript analysis, optional local LLM transcript and vision scoring, imported chat logs and keyword game profiles. Every candidate gets 15 factor scores, a classification, reasons, evidence and post suggestions; duplicate detections merge into one clip and boundaries expand for context. The page now has Studio, Find, Library and Setup tabs: natural-language clip search over saved clip evidence, a full clip library with favorites, stats entry, downloads and draft/scheduled posts from exported clips, plus a profile manager (14 built-in game profiles, 11 content models, custom rules, import/export packs), configurable thresholds and preference learning from Good/Bad ratings and numbers you enter. Exports add 4:5 and custom sizes, word-timed burned captions in 5 styles with profanity handling, audio leveling and denoise, and clip export status. Limits: live capture, OBS/Twitch/Kick/YouTube Live APIs, Stream Deck, voice commands, mobile remote, game telemetry, full multitrack editor, face tracking, translation and X/Twitter publishing are not built. Whisper and LLM features need endpoints in Settings; speech and vision labels are model guesses to review. Learning uses only your ratings and manually entered numbers; MODUS does not read platform analytics and never promises virality. Published posts go through the existing Social Publisher queue and connected accounts.',
+    items: [
+      { kind: 'new', text: 'Highlight Intelligence Engine: FFmpeg loudness, silence/speech and scene signals plus optional Whisper word-timed transcript, optional local LLM transcript scan and vision labels, imported chat logs (JSON/JSONL/CSV/timed text with spike, repeated-term and user evidence) and game keyword rules. Candidates merge when detection systems find the same moment and get 15 factor scores, classification (Legendary, Exceptional, High-value, Interesting, Low priority and content labels), reasons, evidence, summary, quote and post suggestions.' }, { kind: 'new', text: 'Context-aware cuts and controls: expanded and shortened boundaries preserve setup and payoff, configurable lead-in/tail, target-length presets (15/30/60/90/180 seconds plus custom), excluded categories and excluded time ranges, manual Mark moment from the playhead, and teaching by Good/Bad ratings.' }, { kind: 'new', text: 'New Find tab: ask for clips in natural language (funniest moments, chat explosions, near-death moments, TikTok-ready clips and more). A configured LLM can parse the request into filters; matching runs on real saved clip metadata, scores, reasons and evidence and explains each match. It never invents clips.' }, { kind: 'new', text: 'New Library tab: search and filter every saved clip, star favorites, show 15-factor Why this clip details, download exported videos, enter real performance numbers, see linked post statuses, and create draft or scheduled posts from exported clips through Social Publisher.' }, { kind: 'new', text: 'New Setup tab: game profile manager with 14 built-in game profiles, 11 content models and 15 dimensions; create, edit, delete and copy game profiles with event rules, weights, margins, lengths and suggested format; import/export downloadable profile packs; adjust classification thresholds; turn learning on or off; view preference adjustments, feedback and performance rows; reset the preference profile; see Whisper and LLM status.' }, { kind: 'updated', text: 'Export enhancements for single clips, the batch queue and manual cuts: 4:5 portrait and custom even resolutions from 240 to 3840 pixels, burned captions in Clean, Bold, Karaoke word-highlight, Gaming pop and Boxed styles using Whisper word timings (segment fallback) with profanity keep/mask/remove, loudness leveling and light denoise. Clip rows record the exported asset and export status.' }, { kind: 'updated', text: 'Preference learning adjusts future scores by category (capped at ±6 points) only after at least 2 Good/Bad ratings or 2 performance stat rows, with a visible explanation and a reset button. It never fetches platform analytics.' },
+    ],
+  },
+  {
+    version: '1.28.0',
+    date: '2027-01-01',
+    title: 'One-Click Windows Installer, Update Pop-up & Auto-Published Releases',
+    summary:
+      'Windows now downloads MODUS-Setup.exe as one file. Run it once: it installs MODUS automatically to %LOCALAPPDATA%\\Programs\\MODUS, adds Desktop and Start Menu shortcuts, keeps an existing data folder and .env, and opens MODUS. No ZIP, no unzip step, no admin rights. Every page now shows an Update available pop-up when the update feed lists a newer version, with release notes, download progress and one button to download, verify and install. The new GitHub Actions release workflow rebuilds the web app, MODUS-Setup.exe, the ZIP, the Linux package and latest.json on every push to main, publishes them to GitHub Releases (latest) and feeds installed copies, which check every 10 minutes, download, verify SHA-256 and install automatically. Existing v1.26+ copies still update from latest.json because the updater file stays modus-windows-x64.zip. Limits: the installer and MODUS.exe are unsigned (Windows SmartScreen may warn), browsers cannot start downloads by themselves (the user opens MODUS-Setup.exe once), auto-publishing runs on GitHub after the change is pushed, and Linux/Start MODUS.cmd copies install on the next start.',
+    items: [
+      { kind: 'new', text: 'MODUS-Setup.exe single-file Windows installer: embeds the complete package, installs automatically to %LOCALAPPDATA%\\Programs\\MODUS with no unzip step and no admin rights, creates Desktop and Start Menu shortcuts, keeps existing data and .env, and opens MODUS. Switches --install-dir, --silent, --no-shortcuts and --no-launch support automated tests.' },
+      { kind: 'new', text: 'Update available pop-up on every app page: shows current and new version, release notes, automatic-update state and exact install steps; offers Later (hides that version), Download and install (downloads, verifies SHA-256 and installs with no second press when MODUS.exe is the launcher) and Install and restart for a verified package. With Start MODUS.cmd or Linux it explains how to close and open MODUS to finish.' },
+      { kind: 'new', text: 'Automatic release workflow (.github/workflows/release.yml): every push to main runs typecheck, build, downloads:build, writes the installer, Windows ZIP, Linux tar.gz, latest.json and manifest, then creates or updates the GitHub Release tagged v<version> as latest with SHA-256-verified files. Push a new version in package.json and changelog to send an update to every installed copy.' },
+      { kind: 'updated', text: 'Windows download is now MODUS-Setup.exe on the Download page and /get/windows. The portable ZIP and auto-update package stays as a secondary link and at /get/windows-zip. latest.json keeps listing modus-windows-x64.zip for the updater, so installed v1.26+ copies update without a reinstall.' },
+      { kind: 'updated', text: 'Download → Updates and the standalone-app guide explain the single-file installer, the update pop-up, automatic publishing and the remaining limits.' },
+    ],
+  },
+  {
+    version: '1.27.0',
+    date: '2027-01-01',
+    title: 'Broadcast Studio: Custom Panel Layout, Fixed App Frame & Full Screen',
+    summary:
+      'MODUS Broadcast Studio now runs as a fixed, full-window application in both OBS Studio Mode and Streamlabs Mode, with no page scroll. Panels live in a Left side dock, a Right side dock, an always-visible Bottom toolbar dock with tabs, or as movable floating windows. A new Panel Layout editor (Layout button, hotkey L, View / Docks menus, Settings → Workspace & docks) lets users pick panels, drag them between Left, Right and Bottom, reorder them with arrows or drag-and-drop, show or hide them and float or dock them. The preview, side docks, bottom dock and (in Streamlabs Mode) Mini Feed and Creator sidebar stay in the frame at every window size, and panel content scrolls inside each panel. A Full screen button and hotkey F call the browser full-screen API on the whole studio; native full screen needs browser permission and was not confirmed in the headless preview browser. Saved layouts now include dock zones and have no fixed 30-layout cap (browser local storage quota still applies).',
+    items: [
+      { kind: 'new', text: 'Panel Layout editor: pick panels, drag between Left side, Right side and Bottom toolbar, drop on a panel to reorder, use up/down buttons and a Left/Right/Bottom selector, show or hide, and float or dock panels. Open with the Layout button, hotkey L, the View or Docks menu, or Settings → Workspace & docks.' },
+      { kind: 'new', text: 'Fixed full-window app frame for OBS Studio Mode and Streamlabs Mode: the page never scrolls; the preview, side docks and bottom dock stay in frame with internal scrolling inside each panel. The bottom dock has tabs for its panels and a splitter to resize its height.' },
+      { kind: 'new', text: 'Full screen application: Full screen button in both interface toolbars, View menu item and hotkey F request full screen on the whole MODUS Broadcast Studio frame, including every dock and toolbar. Esc or the button returns to the window.' },
+      { kind: 'updated', text: 'Saved workspace layouts now store dock zones (Left, Right, Bottom, floating, hidden) and bottom dock tab. Old layouts load with default zones. Layout export/import includes zones; saved layout list has no fixed 30-item cap.' },
+      { kind: 'updated', text: 'Settings → Workspace & docks shows a per-zone panel summary and opens the Panel Layout editor. Keyboard shortcut list documents L and F.' },
+    ],
+  },
   {
     version: '1.26.0',
     date: '2027-01-01',

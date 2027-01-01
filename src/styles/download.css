@@ -1,6 +1,10 @@
-/* MODUS — Download page: installers, dedicated links and remote access */
+/* MODUS — Download page: GitHub Releases and automatic updates */
 
 .dl-page { display: flex; flex-direction: column; gap: 16px; }
+.dl-gh-wrap { display: flex; flex-direction: column; gap: 16px; }
+.dl-gh-card { gap: 13px; }
+.dl-gh-card .dl-btn-main { flex: 0 1 auto; }
+.dl-gh-card .dl-pkg-desc code { font-family: var(--font-mono); font-size: 11px; background: rgba(255, 255, 255, 0.055); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; color: var(--text); }
 .dl-page h2 { font-family: var(--font-display); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; margin: 0; }
 .dl-page h3 { font-family: var(--font-display); font-size: 17px; font-weight: 600; margin: 0; }
 .dl-page p { margin: 0; }

@@ -1,0 +1,87 @@
+name: Publish MODUS release and update feed
+
+# Every push to main rebuilds the web app, the single-file Windows installer,
+# the updater packages and latest.json, then publishes them to GitHub Releases.
+# Installed MODUS copies check .../releases/latest/download/latest.json every
+# 10 minutes and install a newer version automatically.
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: modus-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      MODUS_DOWNLOAD_BASE_URL: https://github.com/${{ github.repository }}/releases/latest/download
+      MODUS_UPDATE_URL: https://github.com/${{ github.repository }}/releases/latest/download/latest.json
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install dependencies
+        shell: bash
+        run: bun install
+
+      - name: Typecheck and build web app
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun run typecheck
+          bun run build
+
+      - name: Build Windows installer, packages and latest.json
+        shell: bash
+        run: bun run downloads:build
+
+      - name: Check release files
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in downloads/MODUS-Setup.exe downloads/modus-windows-x64.zip downloads/modus-linux-x64.tar.gz downloads/latest.json downloads/manifest.json; do
+            if [ ! -s "$f" ]; then echo "Missing release file: $f"; exit 1; fi
+            ls -lh "$f"
+          done
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v$VERSION"
+          echo "Publishing MODUS $TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              downloads/MODUS-Setup.exe \
+              downloads/modus-windows-x64.zip \
+              downloads/modus-linux-x64.tar.gz \
+              downloads/latest.json \
+              downloads/manifest.json --clobber
+          else
+            gh release create "$TAG" \
+              downloads/MODUS-Setup.exe \
+              downloads/modus-windows-x64.zip \
+              downloads/modus-linux-x64.tar.gz \
+              downloads/latest.json \
+              downloads/manifest.json \
+              --title "MODUS Studio $TAG" \
+              --notes-file downloads/RELEASE.txt \
+              --target "$GITHUB_SHA" \
+              --latest
+          fi
+          gh release edit "$TAG" --latest --notes-file downloads/RELEASE.txt

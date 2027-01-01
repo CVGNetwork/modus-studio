@@ -114,11 +114,15 @@ export type WorkflowRun = {
   finished_at?: string | null;
 };
 
+export type ClipEvidence = { type?: string; text: string; time?: number };
+export type ClipSuggestions = { title?: string; description?: string; hashtags?: string[]; template?: string; aspect?: string };
+
 export type Clip = {
   id: string;
   project_id?: string | null;
   asset_id: string;
   asset_name?: string;
+  assetName?: string;
   title: string;
   start: number;
   end: number;
@@ -128,6 +132,24 @@ export type Clip = {
   profile: string;
   thumbUrl?: string;
   created_at: string;
+  classification?: string;
+  category?: string;
+  summary?: string;
+  quote?: string;
+  dimensions?: Record<string, number>;
+  reasons?: string[];
+  evidence?: ClipEvidence[];
+  suggestions?: ClipSuggestions;
+  source?: string;
+  favorite?: boolean | number;
+  exported_asset_id?: string | null;
+  export_status?: string;
+  exportedAssetId?: string | null;
+  exportedFileUrl?: string;
+  exportedDownloadUrl?: string;
+  exportedThumbUrl?: string;
+  assetFileUrl?: string;
+  assetThumbUrl?: string;
 };
 
 export type Post = {

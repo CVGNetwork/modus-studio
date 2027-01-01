@@ -9,6 +9,15 @@ import {
 import { comfyGenerate } from './ai';
 import { renderVideoProject } from './videoPro';
 import { musicGenerateJob, musicStemsJob } from './musicAi';
+import { getClipTranscript, buildClipCaptionCues } from './clipperPro';
+
+const CLIP_CAPTION_STYLES: Record<string, { font: string; fontSize: number; color: string; highlight: string; outline: number; shadow: number; background: boolean; bold: boolean; uppercase: boolean; karaoke: boolean; position: 'top' | 'center' | 'bottom' }> = {
+  clean: { font: 'Arial', fontSize: 48, color: '#ffffff', highlight: '#ffe066', outline: 3, shadow: 2, background: false, bold: true, uppercase: false, karaoke: false, position: 'bottom' },
+  bold: { font: 'Arial Black', fontSize: 56, color: '#ffffff', highlight: '#ff2333', outline: 5, shadow: 2, background: false, bold: true, uppercase: true, karaoke: false, position: 'bottom' },
+  karaoke: { font: 'Arial Black', fontSize: 52, color: '#ffffff', highlight: '#ff2333', outline: 4, shadow: 2, background: false, bold: true, uppercase: true, karaoke: true, position: 'bottom' },
+  gaming: { font: 'Impact', fontSize: 54, color: '#fff35c', highlight: '#ff2333', outline: 5, shadow: 3, background: false, bold: true, uppercase: true, karaoke: true, position: 'center' },
+  boxed: { font: 'Verdana', fontSize: 42, color: '#ffffff', highlight: '#ffb347', outline: 2, shadow: 1, background: true, bold: true, uppercase: false, karaoke: false, position: 'bottom' },
+};
 
 type JobRow = any;
 
@@ -366,22 +375,60 @@ async function executeJob(type: string, input: any, job: JobRow, setProgress: (p
     case 'clip_export': {
       const row = assetRow(input.assetId);
       if (!row) throw new Error('Source video not found');
-      const aspect = input.aspect || '9:16';
-      const W = aspect === '9:16' ? 1080 : aspect === '1:1' ? 1080 : 1920;
-      const H = aspect === '9:16' ? 1920 : aspect === '1:1' ? 1080 : 1080;
+      const aspect = String(input.aspect || '9:16');
+      const sizeMap: Record<string, [number, number]> = { '9:16': [1080, 1920], '16:9': [1920, 1080], '1:1': [1080, 1080], '4:5': [1080, 1350] };
+      let W = sizeMap[aspect]?.[0] || 1080, H = sizeMap[aspect]?.[1] || 1920;
+      if (input.width && input.height) {
+        const cw = Math.round(Number(input.width) / 2) * 2, ch = Math.round(Number(input.height) / 2) * 2;
+        if (cw >= 240 && ch >= 240 && cw <= 3840 && ch <= 3840) { W = cw; H = ch; }
+        else throw new Error('Custom width and height must be even numbers from 240 to 3840.');
+      }
+      const start = Math.max(0, Number(input.start || 0));
+      const end = Math.max(start + 0.4, Number(input.end || 0));
+      const dur = Math.max(0.4, end - start);
       const out = join(OUTPUT_DIR, `clip_${uid()}.mp4`);
       const layout = normalizeClipLayout(input.layout);
       const template = normalizeClipTemplate(input.template);
-      await renderClip(row.path, Number(input.start || 0), Number(input.end || 0), { width: W, height: H, layout, template }, out, (p) => setProgress(5 + p * 0.85));
+      const audioLevel = input.audioLevel !== false;
+      const denoise = Boolean(input.denoise);
+      const wantCaptions = Boolean(input.captions);
+      const captionStyleKey = String(input.captionStyle || 'bold');
+      const captionStyle = CLIP_CAPTION_STYLES[captionStyleKey] || CLIP_CAPTION_STYLES.bold;
+      let captionCues = 0;
+      if (wantCaptions) {
+        const wurl = getSetting('whisper_url');
+        if (!wurl) throw new Error('Burn captions needs a Whisper endpoint. Add a local Whisper-compatible server in Settings → Connectors, or turn off Burn captions for this export.');
+        const transcript = await getClipTranscript(row);
+        const cues = buildClipCaptionCues(transcript, start, end, { profanity: ['keep', 'mask', 'remove'].includes(String(input.profanity)) ? input.profanity : 'mask', wordsPerCue: Number(input.wordsPerCue) || 4 });
+        if (!cues.length) throw new Error('No speech captions were found in this clip range. The clip may have no transcribed speech, or Whisper is off. Turn off Burn captions or pick a clip with speech.');
+        captionCues = cues.length;
+        const rawOut = join(TMP_DIR, `clipraw_${uid()}.mp4`);
+        try {
+          await renderClip(row.path, start, end, { width: W, height: H, layout, template, audio: { level: audioLevel, denoise } }, rawOut, (p) => setProgress(5 + p * 0.55));
+          setProgress(62);
+          await burnSubtitles(rawOut, cues, captionStyle, W, H, out, dur, (p) => setProgress(63 + p * 0.28));
+        } finally {
+          try { unlinkSync(rawOut); } catch {}
+        }
+      } else {
+        await renderClip(row.path, start, end, { width: W, height: H, layout, template, audio: { level: audioLevel, denoise } }, out, (p) => setProgress(5 + p * 0.85));
+      }
       setProgress(92);
       const tag = aspect.replace(':', 'x');
       const asset = await createAssetFromPath(out, {
         name: `${input.title || row.name.replace(/\.[^.]+$/, '')} — ${tag}.mp4`, kind: 'video', ext: 'mp4', projectId: input.projectId || row.project_id || null, ownerId: job.user_id,
-        tags: ['clip', 'short-form', tag, ...(template !== 'clean' ? [template] : [])], source: 'clip-studio',
-        meta: { derivedFrom: row.id, start: Number(input.start), end: Number(input.end), aspect, width: W, height: H, template, layout, engine: 'FFmpeg clip renderer' },
+        tags: ['clip', 'short-form', tag, ...(template !== 'clean' ? [template] : []), ...(wantCaptions ? ['captions'] : [])], source: 'clip-studio',
+        meta: {
+          derivedFrom: row.id, start, end, aspect, width: W, height: H, template, layout,
+          engine: 'FFmpeg clip renderer', audio: { level: audioLevel, denoise },
+          captions: { burned: wantCaptions, cues: captionCues, style: wantCaptions ? captionStyleKey : null },
+        },
       });
+      if (input.clipId) {
+        try { db.query("UPDATE clips SET exported_asset_id = ?, export_status = 'exported' WHERE id = ?").run(asset.id, String(input.clipId)); } catch { /* clip may have been deleted */ }
+      }
       try { unlinkSync(out); } catch {}
-      return { asset, assets: [asset] };
+      return { asset, assets: [asset], captions: { burned: wantCaptions, cues: captionCues, style: wantCaptions ? captionStyleKey : null }, audio: { level: audioLevel, denoise } };
     }
     case 'music_ai_generate': {
       return await musicGenerateJob(input, job, setProgress);

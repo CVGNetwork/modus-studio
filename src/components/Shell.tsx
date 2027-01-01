@@ -6,6 +6,7 @@ import {
   Palette, ExternalLink, Maximize2, Download, MoreHorizontal, PersonStanding,
 } from 'lucide-react';
 import { useAuth, useToast, useWorkspace } from '../lib/store';
+import { api } from '../lib/api';
 import { useVisitedPanes } from '../lib/panes';
 import { APP_VERSION, APP_VERSION_SHORT } from '../lib/changelog';
 import { initNowPlaying } from '../lib/nowPlaying';
@@ -13,6 +14,7 @@ import NowPlayingBar from './NowPlayingBar';
 import { BrandMark } from './BrandMark';
 import { AppearanceControls } from './AppearanceControls';
 import WelcomeModal from './WelcomeModal';
+import UpdatePopup from './UpdatePopup';
 import { isPopoutWindow, openToolWindow, popoutUrl } from '../lib/windows';
 import { cx } from './ui';
 
@@ -68,7 +70,7 @@ export const NAV: NavSection[] = [
       { path: '/models', label: 'Model Manager', icon: Cpu, desc: 'Local models, hardware fit, licenses and ComfyUI checkpoints' },
       { path: '/social', label: 'Social Publisher', icon: Share2, desc: 'Platform connections, clip import, scheduling and verified publishing' },
       { path: '/guides', label: 'How-to Guides', icon: BookOpen, desc: 'Step-by-step guides for every studio and platform' },
-      { path: '/download', label: 'Download', icon: Download, desc: 'Download MODUS for Windows and Linux, and open the studio on other devices' },
+      { path: '/download', label: 'Download & Updates', icon: Download, desc: 'Download MODUS from GitHub Releases and install automatic updates' },
       { path: '/settings', label: 'Settings', icon: Settings, desc: 'Connectors, backups and studio preferences' },
     ],
   },
@@ -79,7 +81,7 @@ const SECTION_BLURB: Record<string, string> = {
   Create: 'Generate images, graphics, photo edits and motion.',
   Produce: 'Edit video, music, audio, captions, clips, GIFs and 3D.',
   Automate: 'Chain studios, convert media and track every render.',
-  Studio: 'Manage models, platforms, downloads, help and studio settings.',
+  Studio: 'Manage models, platforms, downloads, updates, help and studio settings.',
 };
 
 // Direct tabs on the top bar. Lower tiers drop off first as the window narrows;
@@ -124,6 +126,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState('');
   const [paletteIndex, setPaletteIndex] = useState(0);
+  const [updateBadge, setUpdateBadge] = useState(false);
   const paletteInputRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
 
@@ -153,6 +156,20 @@ export function Shell({ children }: { children: ReactNode }) {
 
   // Start the local Now Playing listeners (native audio players) once for the whole app.
   useEffect(() => { initNowPlaying(); }, []);
+
+  // Show an Update label on the Download & Updates link when GitHub has a newer release.
+  useEffect(() => {
+    let stopped = false;
+    const poll = async () => {
+      try {
+        const s = await api<any>('/api/update/status');
+        if (!stopped) setUpdateBadge(Boolean(s?.pending || s?.download?.busy || (s?.check?.available && s?.check?.file)));
+      } catch { /* server offline or restarting */ }
+    };
+    void poll();
+    const timer = setInterval(() => { void poll(); }, 15000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -304,9 +321,10 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="nav-section" key={section.label}>
               <div className="nav-label">{section.label}</div>
               {section.items.map((item) => (
-                <NavLink key={item.path} to={item.path} end={item.path === '/'} className={() => cx('nav-item', (activePath === item.path || (item.path !== '/' && activePath.startsWith(item.path + '/'))) && 'active')} title={item.desc}>
+                <NavLink key={item.path} to={item.path} end={item.path === '/'} className={() => cx('nav-item', (activePath === item.path || (item.path !== '/' && activePath.startsWith(item.path + '/'))) && 'active')} title={item.path === '/download' && updateBadge ? `${item.desc} — update available on GitHub` : item.desc}>
                   <item.icon size={16} strokeWidth={1.9} />
                   <span>{item.label}</span>
+                  {item.path === '/download' && updateBadge && <span className="nav-update-badge" title="New update on GitHub">Update</span>}
                   {item.path === '/core' && <span className="nav-ai-dot" title="AI assistant" />}
                   {visitedSet.has(item.path) && item.path !== activePath && (
                     <span className="nav-live-dot" title="Open and kept running in the background" aria-label="Kept running in the background" />
@@ -447,7 +465,7 @@ export function Shell({ children }: { children: ReactNode }) {
                         >
                           <span className="mega-card-icon"><Icon size={17} strokeWidth={1.9} /></span>
                           <span className="mega-card-text">
-                            <strong>{item.label}</strong>
+                            <strong>{item.label}{item.path === '/download' && updateBadge && <span className="nav-update-badge" title="New update on GitHub">Update</span>}</strong>
                             <span className="mega-desc">{item.desc}</span>
                           </span>
                           {visitedSet.has(item.path) && item.path !== activePath && (
@@ -512,6 +530,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
+      <UpdatePopup />
       <WelcomeModal />
     </div>
   );

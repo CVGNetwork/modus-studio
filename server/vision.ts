@@ -77,7 +77,7 @@ Rules: only include elements you can clearly see; do not include the full-screen
 
 Return ONLY JSON: {"elements":[...]}. Return {"elements":[]} when nothing is visible.`;
 
-function parseJsonLoose(text: string): any | null {
+export function parseJsonLoose(text: string): any | null {
   if (!text) return null;
   const t = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/i, '').trim();
   const tryParse = (s: string) => { try { return JSON.parse(s); } catch { return null; } };
@@ -105,7 +105,7 @@ async function frameDataUrl(videoPath: string, time: number, outPath: string, wi
   }
 }
 
-async function extractFrames(videoPath: string, times: number[], width: number): Promise<{ images: string[]; files: string[] }> {
+export async function extractFrames(videoPath: string, times: number[], width: number): Promise<{ images: string[]; files: string[] }> {
   try { mkdirSync(TMP_DIR, { recursive: true }); } catch {}
   const images: string[] = [];
   const files: string[] = [];
@@ -118,7 +118,7 @@ async function extractFrames(videoPath: string, times: number[], width: number):
   return { images, files };
 }
 
-function cleanup(files: string[]) {
+export function cleanupFrames(files: string[]) {
   for (const f of files) { try { unlinkSync(f); } catch {} }
 }
 
@@ -205,7 +205,7 @@ export async function enrichMomentsWithVision(videoPath: string, moments: Detect
       // A refused or unreachable endpoint will fail for every clip; stop after the first total failure.
       if (vision.tagged === 0) hardFailure = true;
     } finally {
-      cleanup(files);
+      cleanupFrames(files);
     }
   }
   out.sort((a, b) => b.score - a.score || a.start - b.start);
@@ -287,6 +287,6 @@ export async function detectElementsWithVision(videoPath: string, duration: numb
   } catch (e: any) {
     return { elements: [], error: String(e?.message || e || 'Vision request failed.').slice(0, 220), model, frames: images.length };
   } finally {
-    cleanup(files);
+    cleanupFrames(files);
   }
 }
