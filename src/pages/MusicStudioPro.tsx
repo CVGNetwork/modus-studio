@@ -1,5 +1,5 @@
-// MODUS Music Studio Pro — one shared engine and project for 9 DAW-style workspaces,
-// instruments, native plugins, sound library, AI music, recording, mixing and mastering.
+// MODUS Music Studio Pro — one shared engine and project for 15 studio environments,
+// instruments, native plugins, sound library, AI music, recording, mixing, mastering and feature reports.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -23,6 +23,11 @@ import { CubaseWorkspace, StudioOneWorkspace, ReaperWorkspace } from '../compone
 import { BitwigWorkspace, ReasonWorkspace, ProToolsWorkspace } from '../components/musicpro/WorkspacesC';
 import { AudacityWorkspace, AuditionWorkspace } from '../components/musicpro/WorkspacesD';
 import { GarageBandWorkspace } from '../components/musicpro/WorkspacesE';
+import PadsWorkspace from '../components/musicpro/PadsWorkspace';
+import PitchWorkspace from '../components/musicpro/PitchWorkspace';
+import RestorationWorkspace from '../components/musicpro/RestorationWorkspace';
+import StudioLauncher from '../components/musicpro/StudioLauncher';
+import FeatureReportsPanel from '../components/musicpro/FeatureReportsPanel';
 import AudioEditorPanel from '../components/musicpro/AudioEditorPanel';
 import PianoRoll from '../components/musicpro/PianoRoll';
 import AIMusicStudio from '../components/musicpro/AIMusicStudio';
@@ -39,6 +44,7 @@ const PROJECT_KEY = 'modus.music.pro.project.v1';
 const WORKSPACE_KEY = 'modus.music.pro.workspace.v1';
 const TAB_KEY = 'modus.music.pro.tab.v1';
 const SNAP_KEY = 'modus.music.pro.snapshots.v1';
+const LAUNCHER_KEY = 'modus.music.pro.launcher.v1';
 
 function loadInitialProject(): MPProject {
   try {
@@ -63,14 +69,14 @@ function readInstalledPlugins(): MusicPluginManifest[] {
 }
 
 function isStarterTab(v: string | null): v is MusicProTab {
-  return ['daw', 'audioeditor', 'ai', 'instruments', 'plugins', 'library', 'mixer', 'mastering', 'recording', 'projects'].includes(String(v));
+  return ['daw', 'audioeditor', 'ai', 'instruments', 'plugins', 'library', 'mixer', 'mastering', 'recording', 'projects', 'reports'].includes(String(v));
 }
 function isWorkspaceId(v: string | null): v is DawWorkspaceId {
   return DAW_WORKSPACES.some((w) => w.id === v);
 }
 
 const TABS: { id: MusicProTab; label: string; icon: any; hint: string }[] = [
-  { id: 'daw', label: 'DAW Workspaces', icon: Music, hint: 'Twelve DAW layouts on one engine' },
+  { id: 'daw', label: 'DAW Workspaces', icon: Music, hint: 'Fifteen studio environments on one engine' },
   { id: 'audioeditor', label: 'Audio Editor', icon: Scissors, hint: 'Real offline waveform edits with preview and apply' },
   { id: 'mixer', label: 'Mixer', icon: SlidersHorizontal, hint: 'Faders, sends, inserts and routing' },
   { id: 'instruments', label: 'Instruments', icon: KeyboardMusic, hint: '53 synth, sampler and drum presets' },
@@ -80,6 +86,7 @@ const TABS: { id: MusicProTab; label: string; icon: any; hint: string }[] = [
   { id: 'mastering', label: 'Mastering', icon: AudioLines, hint: 'Measure, master and export' },
   { id: 'recording', label: 'Recording', icon: CircleDot, hint: 'Microphone audio and keyboard MIDI' },
   { id: 'projects', label: 'Projects', icon: FolderOpen, hint: 'Snapshots, templates, import and export' },
+  { id: 'reports', label: 'Feature Reports', icon: AudioLines, hint: 'Honest implemented / partial / unavailable report for every studio' },
 ];
 
 function workspaceComponent(id: DawWorkspaceId, api: MusicProApi) {
@@ -96,6 +103,9 @@ function workspaceComponent(id: DawWorkspaceId, api: MusicProApi) {
     case 'audacity': return <AudacityWorkspace api={api} />;
     case 'audition': return <AuditionWorkspace api={api} />;
     case 'garageband': return <GarageBandWorkspace api={api} />;
+    case 'pads': return <PadsWorkspace api={api} />;
+    case 'pitch': return <PitchWorkspace api={api} />;
+    case 'restoration': return <RestorationWorkspace api={api} />;
     default: return <FLWorkspace api={api} />;
   }
 }
@@ -122,6 +132,9 @@ export default function MusicStudioPro() {
     try { const w = localStorage.getItem(WORKSPACE_KEY); return isWorkspaceId(w) ? w : 'fl'; } catch { return 'fl'; }
   });
   const [pianoRollClipId, setPianoRollClipId] = useState<string | null>(null);
+  const [launcherOpen, setLauncherOpen] = useState<boolean>(() => {
+    try { return localStorage.getItem(LAUNCHER_KEY) !== 'seen'; } catch { return true; }
+  });
 
   const [playing, setPlaying] = useState(false);
   const [playheadBeat, setPlayheadBeat] = useState(0);
@@ -236,6 +249,24 @@ export default function MusicStudioPro() {
     setActiveTabState(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const closeLauncher = useCallback(() => {
+    setLauncherOpen(false);
+    try { localStorage.setItem(LAUNCHER_KEY, 'seen'); } catch { /* ignore */ }
+  }, []);
+
+  const launchWorkspace = useCallback((id: DawWorkspaceId) => {
+    setWorkspace(id);
+    setTab('daw');
+    closeLauncher();
+    const meta = DAW_WORKSPACES.find((w) => w.id === id);
+    pushToast(`Opened ${meta?.label || 'studio'}. Your shared project is still loaded.`, 'info');
+  }, [closeLauncher, pushToast, setTab]);
+
+  const launchTab = useCallback((tab: MusicProTab) => {
+    setTab(tab);
+    closeLauncher();
+  }, [closeLauncher, setTab]);
 
   const updateProject = useCallback((updater: (p: MPProject) => MPProject, _label?: string) => {
     const prev = projectRef.current;
@@ -735,13 +766,13 @@ export default function MusicStudioPro() {
         eyebrow="MUSIC STUDIO PRO · SHARED ENGINE SUITE"
         title="Music Studio Pro"
         icon={<Music size={20} />}
-        subtitle="One shared engine, one project and twelve DAW-style workspaces. Build with instruments and MIDI, record audio or keyboard MIDI, edit waveforms, mix, master and export — with a provider-backed AI Music Studio. All audio runs locally in your browser through Web Audio."
+        subtitle="One shared engine, one project and fifteen studio environments: twelve DAW-style workspaces plus Maschine / MPC pads, Vocal & Pitch and Restoration. Build with instruments and MIDI, chop samples, tune vocals, repair audio, edit waveforms, mix, master and export — with a provider-backed AI Music Studio. All audio runs locally in your browser through Web Audio."
         actions={<Badge tone="green" dot>SHARED WEB AUDIO ENGINE</Badge>}
       />
 
       <div className="mp-shell">
         <div className="mp-honesty">
-          <strong>Scope:</strong> Native MODUS plugins and all 12 workspaces run on one shared project. Binary VST3 / VST2 / AU / CLAP / LV2 / LADSPA / DSSI hosting is not implemented — the Plugin Manager scans and reports those files only. AI generation and stem separation need your own provider key or a local server; nothing is simulated.
+          <strong>Scope:</strong> Native MODUS plugins and all 15 studio environments share one project and one browser Web Audio engine. Native ASIO / WASAPI / Core Audio drivers and binary VST3 / VST2 / AU / CLAP / LV2 / LADSPA / DSSI hosting are not implemented — the Plugin Manager scans and reports those files only. AI generation and stem separation need your own provider key or a local server; nothing is simulated. Open Feature Reports for the implemented, partial and unavailable list of each studio.
         </div>
 
         <div className="mp-transport" role="toolbar" aria-label="Transport and project controls">
@@ -788,6 +819,10 @@ export default function MusicStudioPro() {
               </button>
             );
           })}
+          <button type="button" className="mp-tab mp-tab-launcher" onClick={() => setLauncherOpen(true)} title="Open Studio Launcher — switch studio or module without losing your project">
+            <Sparkles size={15} />
+            <span>Studio Launcher</span>
+          </button>
         </div>
 
         {activeTab === 'daw' && (
@@ -852,7 +887,17 @@ export default function MusicStudioPro() {
         {activeTab === 'mastering' && <MasteringPanel api={api} />}
         {activeTab === 'recording' && <RecordingPanel api={api} />}
         {activeTab === 'projects' && <ProjectPanel api={api} />}
+        {activeTab === 'reports' && <FeatureReportsPanel api={api} onOpenWorkspace={launchWorkspace} />}
       </div>
+
+      <StudioLauncher
+        open={launcherOpen}
+        currentWorkspace={workspace}
+        projectName={project.name}
+        onClose={closeLauncher}
+        onChooseWorkspace={launchWorkspace}
+        onChooseTab={launchTab}
+      />
     </div>
   );
 }

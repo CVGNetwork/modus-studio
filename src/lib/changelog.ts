@@ -2,7 +2,7 @@
 // The server (/api/system, /api/settings) and the client (sidebar, Settings,
 // What's New page) all read the version from here.
 
-export const APP_VERSION = '1.29.1';
+export const APP_VERSION = '1.30.0';
 export const APP_VERSION_SHORT = APP_VERSION.split('.').slice(0, 2).join('.');
 export const APP_RELEASED = '2027-01-01';
 
@@ -27,6 +27,21 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 };
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.30.0',
+    date: '2027-01-01',
+    title: 'Multi-Studio Expansion: Pad Studio, Vocal & Pitch Studio, Restoration Studio, Launcher and Feature Reports',
+    summary:
+      'Music Studio Pro now has 15 studio environments on one shared project and engine: the 12 existing DAW-style workspaces plus Maschine/MPC Pad Studio, Vocal & Pitch Studio and Restoration Studio. The new studios perform real sample processing: pad kits, step sequencing, note repeat, chord modes, real onset slicing and slice previews; autocorrelation pitch detection with per-note pitch, vibrato, formant colour, gain and timing edits rendered to WAV takes; and a spectrogram with drag time/frequency selection, spectral repair, denoise, declick, dehum, dereverb, dialogue isolation, wind reduction, preset chains, batch restoration and take commit. A Studio Launcher opens on first use and switches studios or modules without losing work. Feature Reports gives honest implemented, partial and unavailable lists for every environment and system. Limits: all audio uses the shared stereo browser Web Audio engine; native ASIO/WASAPI/Core Audio/JACK/PipeWire drivers and binary VST2/VST3/AU/CLAP/LV2 hosting are not implemented; pitch editing is monophonic; AI restoration is not implemented; AI generation and stems still need your own provider key or local server.',
+    items: [
+      { kind: 'new', text: 'Maschine / MPC Pad Studio: 16 pads with four real drum-kit banks, 16-pad step grid writing MIDI to pattern clips, duplicate and variation patterns, scene launch, hold note repeat at 1/4 to 1/32, chromatic keyboard mode, diatonic chord pads, pad mute, computer-keyboard triggers and real audio-clip onset slicing into up to 16 pad buffers.' },
+      { kind: 'new', text: 'Vocal & Pitch Studio: autocorrelation note detection on a selected audio clip, clickable pitch timeline, per-note semitone/cent pitch shift via phase vocoder, vibrato, three-band formant colouring, gain and timing nudge, key/scale detection, snap to scale, tune all to semitone, note audition, preview and commit as a new WAV take.' },
+      { kind: 'new', text: 'Restoration Studio: 1024-point STFT spectrogram, drag time-by-frequency selection, feathered spectral repair, spectral denoise with noise profile, 50/60 Hz de-hum, de-click/de-crackle, de-reverb, dialogue isolation, wind reduction, six preset chains, whole-clip or selection processing, commit as WAV take and batch restoration of all audio clips.' },
+      { kind: 'new', text: 'MODUS Studio Launcher: first-open picker for every studio and module; switch without losing the shared project. Also opens from the Studio Launcher button in the module tab bar.' },
+      { kind: 'new', text: 'Feature Reports tab: individual implemented, partial and unavailable lists for all 15 studio environments plus instruments, mixer, plugins, AI, project system and audio engine, with Markdown download.' },
+      { kind: 'updated', text: 'Music Studio Pro shell, honesty banner, README and version updated for 15 studio environments. Honest limits remain unchanged: shared browser Web Audio engine, no native audio drivers or binary plugin hosting, no polyphonic pitch editing and no bundled AI model.' },
+    ],
+  },
   {
     version: '1.29.1',
     date: '2027-01-01',

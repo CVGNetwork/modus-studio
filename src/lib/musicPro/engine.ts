@@ -676,6 +676,20 @@ export class MusicProEngine {
     this.previewVoice = voice;
   }
 
+  /** Play several pitches of a track instrument together (pad chord mode). */
+  previewChord(track: MPTrack, pitches: number[], velocity = 0.8, durationSec = 1.1): void {
+    if (!pitches.length) return;
+    const ctx = this.ensureContext();
+    this.stopPreview();
+    const preset = presetForTrack(track);
+    const buffers = Object.fromEntries(this.buffers.entries());
+    const when = ctx.currentTime + 0.01;
+    const voices = pitches.map((pitch) => createInstrumentVoice(ctx, this.previewDest(), {
+      preset, pitch, velocity, when, duration: durationSec, sampleBuffers: buffers,
+    }));
+    this.previewVoice = { stop: () => { for (const v of voices) { try { v.stop?.(); } catch { /* ignore */ } } } };
+  }
+
   previewBuffer(buffer: AudioBuffer): void {
     const ctx = this.ensureContext();
     this.stopPreview();

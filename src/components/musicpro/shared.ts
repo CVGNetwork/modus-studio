@@ -4,9 +4,9 @@ import type { MPProject, MPTrack, MPClip, MPNote } from '../../lib/musicPro/type
 import type { MusicPluginManifest } from '../../lib/musicPro/effects';
 import type { MusicProEngine } from '../../lib/musicPro/engine';
 
-export type MusicProTab = 'daw' | 'audioeditor' | 'ai' | 'instruments' | 'plugins' | 'library' | 'mixer' | 'mastering' | 'recording' | 'projects';
+export type MusicProTab = 'daw' | 'audioeditor' | 'ai' | 'instruments' | 'plugins' | 'library' | 'mixer' | 'mastering' | 'recording' | 'projects' | 'reports';
 
-export type DawWorkspaceId = 'fl' | 'ableton' | 'logic' | 'cubase' | 'studioone' | 'reaper' | 'bitwig' | 'reason' | 'protools' | 'audacity' | 'audition' | 'garageband';
+export type DawWorkspaceId = 'fl' | 'ableton' | 'logic' | 'cubase' | 'studioone' | 'reaper' | 'bitwig' | 'reason' | 'protools' | 'audacity' | 'audition' | 'garageband' | 'pads' | 'pitch' | 'restoration';
 
 export type MusicProApi = {
   project: MPProject;
@@ -67,4 +67,7 @@ export const DAW_WORKSPACES: { id: DawWorkspaceId; label: string; ref: string; d
   { id: 'audacity', label: 'Audacity', ref: 'Waveform track lanes, time selection, destructive edits, effect render and WAV export', desc: 'Direct waveform editing and audio utilities' },
   { id: 'audition', label: 'Adobe Audition', ref: 'Waveform and multitrack views, spectrum, diagnostics, repair processing and take history', desc: 'Audio repair, diagnostics and multitrack cleanup' },
   { id: 'garageband', label: 'GarageBand', ref: 'Simple tracks, Smart Instruments, Drummer, loop browser and mini mixer', desc: 'Fast song sketching with Smart Instruments and built-in loops' },
+  { id: 'pads', label: 'Maschine / MPC', ref: '16 pads, kit banks, patterns, step grid, scenes, note repeat, chord mode and sample slicing', desc: 'Pad performance and pattern-based beats' },
+  { id: 'pitch', label: 'Vocal & Pitch', ref: 'Note detection, pitch timeline, note pitch, vibrato, formant, gain and timing edits', desc: 'Melodyne-style vocal tuning and timing' },
+  { id: 'restoration', label: 'Restoration (RX)', ref: 'Spectrogram selection, spectral repair, denoise, declick, dehum, dereverb and batch cleanup', desc: 'Audio repair and restoration' },
 ];
