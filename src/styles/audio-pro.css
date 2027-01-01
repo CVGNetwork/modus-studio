@@ -1,0 +1,29 @@
+/* Audio Editor pro tools: A/B compare, saved rack chains, bypass and waveform zoom */
+
+.ae-pro-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 9px 11px; border: 1px solid rgba(250, 63, 72, 0.35); border-radius: 10px; background: rgba(250, 63, 72, 0.06); font-size: 11.5px; line-height: 1.5; color: var(--text-2); }
+.ae-pro-banner svg { flex-shrink: 0; }
+
+.ae-wave-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 7px; }
+.ae-wave-zoom { min-width: 42px; text-align: center; color: var(--accent); font-weight: 600; }
+.ae-wave-info { color: var(--dim); overflow-wrap: anywhere; }
+.ae-wave-scroll { width: 100%; margin-top: 6px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+
+.ae-pro-presets-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ae-pro-presets-row .input { max-width: 220px; height: 30px; font-size: 11.5px; padding: 0 9px; }
+.ae-saved-chip { display: inline-flex; align-items: center; border: 1px solid var(--line-2); border-radius: 8px; background: #0e0e0e; overflow: hidden; }
+.ae-saved-apply { appearance: none; border: 0; background: transparent; color: var(--text-2); padding: 5px 4px 5px 9px; font-size: 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.ae-saved-apply:hover:not(:disabled) { color: #ffffff; }
+.ae-saved-apply em { font-style: normal; font-family: var(--font-mono); font-size: 8.5px; color: var(--dim); }
+.ae-saved-apply:disabled { opacity: 0.5; cursor: default; }
+.ae-saved-del { appearance: none; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--dim); width: 24px; height: 26px; display: grid; place-items: center; padding: 0; cursor: pointer; }
+.ae-saved-del:hover:not(:disabled) { color: #ff8a94; background: rgba(255, 93, 106, 0.12); }
+.ae-saved-del:disabled { opacity: 0.5; cursor: default; }
+
+.ae-ab { display: flex; flex-direction: column; gap: 8px; padding: 10px 11px; border: 1px solid var(--line-2); border-radius: 11px; background: #0c0c0c; }
+.ae-ab-toggle { display: inline-flex; gap: 6px; }
+.ae-ab-names { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ae-ab-names > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 560px) {
+  .ae-ab-names { grid-template-columns: 1fr; }
+}

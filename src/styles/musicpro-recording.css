@@ -1,0 +1,95 @@
+/* MODUS Music Studio Pro — Recording panel */
+
+.mrec-wrap {
+  border: 1px solid var(--line, #2a2a30);
+  background: var(--panel, #141417);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+.mrec-head { margin-bottom: 10px; }
+.mrec-head h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; font-size: 14px; color: var(--text, #f0f0f2); }
+.mrec-head p { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted, #9a9aa5); }
+
+.mrec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 10px; }
+.mrec-card {
+  border: 1px solid var(--line, #2a2a30);
+  border-radius: 8px;
+  background: #101013;
+  padding: 11px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mrec-card h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; font-weight: 700; color: var(--text, #f0f0f2); }
+.mrec-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--muted, #9a9aa5); }
+.mrec-note code { font-size: 10px; color: #d7d7de; background: #1b1b21; border-radius: 3px; padding: 0 3px; }
+.mrec-status-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.mrec-state { font-size: 11px; color: var(--muted, #9a9aa5); }
+.mrec-state.on { color: #ff8a8f; font-weight: 700; }
+.mrec-rec-on { background: #b3121f !important; border-color: #ff3b49 !important; }
+.mrec-list { margin: 0; padding-left: 16px; font-size: 10.5px; line-height: 1.55; color: var(--muted, #9a9aa5); }
+
+.mrec-oct { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--muted, #9a9aa5); margin-left: auto; }
+.mrec-oct strong { color: var(--text, #f0f0f2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; min-width: 22px; text-align: center; }
+.mrec-mini { width: 22px; height: 22px; border-radius: 5px; border: 1px solid var(--line, #2a2a30); background: #17171b; color: var(--text, #f0f0f2); cursor: pointer; font-size: 12px; line-height: 1; }
+.mrec-mini:hover { border-color: var(--accent, #ff2333); }
+
+.mrec-warn { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; background: #2a2110; border: 1px solid #5e4a1c; color: #ffd27a; font-size: 11px; }
+.mrec-trackline { font-size: 11px; color: var(--muted, #9a9aa5); }
+.mrec-trackline strong { color: var(--text, #f0f0f2); }
+
+.mrec-kb {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 6px 4px 8px;
+  border-radius: 7px;
+  background: #08080a;
+  border: 1px solid var(--line, #2a2a30);
+}
+.mrec-k {
+  flex: 0 0 34px;
+  height: 58px;
+  border-radius: 0 0 5px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  padding-bottom: 4px;
+  border: 1px solid #2d2d35;
+  user-select: none;
+  transition: transform 0.04s ease, background 0.04s ease;
+}
+.mrec-k.white { background: #e8e8ec; color: #141417; }
+.mrec-k.black { background: #1c1c22; color: #e8e8ec; border-color: #3a3a45; height: 50px; margin-top: -1px; }
+.mrec-k.down { background: var(--accent, #ff2333); color: #fff; transform: translateY(1px); }
+.mrec-k strong { font-size: 11px; font-weight: 800; line-height: 1; }
+.mrec-k em { font-style: normal; font-size: 8.5px; opacity: 0.75; line-height: 1; }
+.mrec-k-name { font-size: 8px; opacity: 0.55; line-height: 1; }
+.mrec-hint { margin: 0; font-size: 10px; line-height: 1.5; color: var(--muted, #9a9aa5); }
+
+.mrec-toggle-row { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--text, #f0f0f2); }
+.mrec-toggle-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.mrec-toggle-row input { accent-color: var(--accent, #ff2333); }
+.mrec-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.mrec-facts > div { border: 1px solid var(--line, #2a2a30); border-radius: 6px; padding: 6px 7px; background: #141418; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mrec-facts span { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted, #9a9aa5); }
+.mrec-facts strong { font-size: 10.5px; font-weight: 600; color: var(--text, #f0f0f2); overflow-wrap: anywhere; }
+
+.mrec-msg {
+  margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid #2d5a40;
+  background: rgba(52, 168, 108, 0.1);
+  color: #9fe3bd;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.mrec-msg.err { border-color: #6a262d; background: rgba(255, 59, 73, 0.1); color: #ff9ba2; }

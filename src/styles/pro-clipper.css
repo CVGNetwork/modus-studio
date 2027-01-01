@@ -1,0 +1,49 @@
+/* Auto Clipper pro review tools: filters, bulk actions, saved presets and batch export queue. */
+.clip-pro-tools { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(13, 13, 13, 0.7); }
+.clip-pro-filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.clip-pro-search { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 180px; color: var(--muted); }
+.clip-pro-search .input { flex: 1; min-width: 0; }
+.clip-pro-min-score { width: 120px; }
+.clip-pro-sort { width: 165px; }
+.clip-pro-action-row, .clip-pro-preset-row, .clip-pro-queue-row { display: flex; flex-direction: column; gap: 8px; padding-top: 9px; border-top: 1px solid var(--line); }
+.clip-pro-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.clip-pro-target-note, .clip-pro-keys { color: var(--muted); }
+.clip-pro-keys { margin-left: auto; }
+.clip-pro-preset-select { max-width: 240px; }
+.clip-pro-preset-name { width: 170px; }
+.clip-pro-inline-check { margin: 0; white-space: nowrap; }
+.clip-pro-summary { display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; border: 1px solid rgba(250, 63, 72, 0.28); border-radius: 12px; background: rgba(250, 63, 72, 0.05); }
+.clip-pro-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.clip-pro-jump { display: flex; align-items: center; gap: 5px; }
+.clip-pro-jump .select { max-width: 290px; min-width: 150px; }
+.clip-pro-summary-stats { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--muted); }
+.clip-pro-summary-stats strong { color: var(--text); font-weight: 600; }
+.clip-pro-compare-list { display: flex; flex-direction: column; gap: 4px; max-height: 170px; overflow-y: auto; }
+.clip-pro-compare-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 6px 8px; border: 1px solid transparent; border-radius: 7px; background: rgba(255, 255, 255, 0.025); color: inherit; cursor: pointer; font-size: 12px; font-family: inherit; }
+.clip-pro-compare-row:hover, .clip-pro-compare-row.active { border-color: rgba(250, 63, 72, 0.4); background: rgba(250, 63, 72, 0.08); }
+.clip-pro-compare-row .mono-small { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clip-pro-queue { display: flex; flex-direction: column; gap: 9px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(10, 10, 10, 0.66); }
+.clip-pro-queue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.clip-pro-queue-list { display: flex; flex-direction: column; gap: 7px; }
+.clip-pro-queue-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: rgba(16, 16, 16, 0.8); }
+.clip-pro-queue-running { border-color: rgba(250, 63, 72, 0.45); }
+.clip-pro-queue-done { border-color: rgba(90, 200, 120, 0.3); }
+.clip-pro-queue-error { border-color: rgba(255, 80, 90, 0.35); }
+.clip-pro-queue-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.clip-pro-queue-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+.clip-pro-queue-meta { color: var(--muted); line-height: 1.45; }
+.clip-pro-queue-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; }
+.clip-pro-select { position: absolute; left: 8px; top: 8px; z-index: 3; width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 6px; background: rgba(7, 7, 7, 0.82); cursor: pointer; }
+.clip-pro-select input { width: 14px; height: 14px; accent-color: var(--accent); margin: 0; cursor: pointer; }
+.clip-card-cursor { border-color: rgba(250, 63, 72, 0.55) !important; box-shadow: 0 0 0 1px rgba(250, 63, 72, 0.22); }
+.clip-card-selected { background: linear-gradient(180deg, rgba(250, 63, 72, 0.08), rgba(14, 14, 14, 0.97)); }
+.clip-tag-queue { color: #ffd08a; border-color: rgba(255, 179, 71, 0.35); background: rgba(255, 179, 71, 0.08); }
+
+@media (max-width: 760px) {
+  .clip-pro-keys { margin-left: 0; }
+  .clip-pro-queue-item { flex-direction: column; }
+  .clip-pro-queue-actions { justify-content: flex-start; }
+  .clip-pro-jump { width: 100%; }
+  .clip-pro-jump .select { flex: 1; max-width: none; min-width: 0; }
+  .clip-pro-preset-select, .clip-pro-preset-name { max-width: 100%; width: 100%; }
+}

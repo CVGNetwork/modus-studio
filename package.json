@@ -1,0 +1,43 @@
+{
+  "name": "modus",
+  "version": "1.22.0",
+  "private": true,
+  "description": "MODUS — private AI creative production ecosystem by CVG Network Studios",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run scripts/dev.ts",
+    "server": "bun run server/index.ts",
+    "build": "vite build",
+    "start": "bun run server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "downloads:build": "bun run scripts/build-downloads.ts",
+    "seed:media": "bun run scripts/make-seed.ts"
+  },
+  "dependencies": {
+    "@fontsource/bebas-neue": "^5.1.0",
+    "@fontsource/inter": "^5.1.0",
+    "@fontsource/jetbrains-mono": "^5.1.0",
+    "@fontsource/space-grotesk": "^5.1.0",
+    "@theprogrammingiantpanda/xcfreader": "^1.1.0",
+    "ag-psd": "^34.4.6",
+    "gifenc": "^1.0.3",
+    "lucide-react": "^0.468.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "4.10.38",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.28.0",
+    "sharp": "^0.33.5",
+    "three": "^0.170.0",
+    "utif": "^3.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/three": "^0.170.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "bun-types": "^1.5.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.3"
+  }
+}

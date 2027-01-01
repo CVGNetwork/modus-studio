@@ -1,0 +1,27 @@
+/* MODUS Workflow Builder — pro tools (history, clipboard, snap, zoom, JSON) */
+
+.wf-pro-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding-top: 2px; }
+.wf-pro-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wf-pro-sep { width: 1px; height: 20px; background: var(--line); margin: 0 2px; }
+.wf-pro-summary { margin-left: auto; justify-content: flex-end; }
+.wf-pro-meta { font-size: 11px; color: var(--muted); margin-right: 4px; white-space: nowrap; }
+.wf-pro-meta strong { color: var(--text-2); font-weight: 600; }
+
+.wf-add-search { display: flex; align-items: center; gap: 6px; padding: 0 8px; height: 34px; border: 1px solid var(--line-2); border-radius: 8px; background: #0d0d0d; color: var(--dim); position: sticky; top: -10px; z-index: 2; }
+.wf-add-search input { border: 0; background: transparent; outline: none; color: var(--text); flex: 1; min-width: 0; height: 30px; font-size: 12px; box-shadow: none; padding: 0; }
+.wf-add-search .btn { width: 24px; height: 24px; flex-shrink: 0; }
+.wf-add-empty { font-size: 11.5px; color: var(--muted); padding: 8px 4px 4px; line-height: 1.5; }
+
+.wf-canvas-viewport { position: relative; }
+.wf-canvas-foot { align-items: center; }
+.wf-zoom-bar { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+.wf-zoom-btn { width: 26px; height: 26px; padding: 0; display: inline-grid; place-items: center; border-radius: 6px; border: 1px solid var(--line); background: #0f0f0f; color: var(--text-2); cursor: pointer; transition: border-color 0.12s, color 0.12s, background 0.12s; }
+.wf-zoom-btn:hover { border-color: var(--accent-line); color: #ffffff; background: rgba(250, 63, 72, 0.08); }
+.wf-zoom-pct { min-width: 48px; height: 26px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--line); background: #0f0f0f; color: var(--text-2); font-family: var(--font-mono); font-size: 10px; cursor: pointer; }
+.wf-zoom-pct:hover { border-color: var(--accent-line); color: #ffffff; }
+.wf-canvas-size { margin-left: 6px; color: var(--dim); }
+
+@media (max-width: 720px) {
+  .wf-pro-summary { margin-left: 0; justify-content: flex-start; }
+  .wf-pro-sep { display: none; }
+}

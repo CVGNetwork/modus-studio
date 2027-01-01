@@ -1,0 +1,30 @@
+{
+  "manifestVersion": 1,
+  "id": "com.example.fx.cinematicfade",
+  "name": "Cinematic Fade",
+  "version": "1.0.0",
+  "developer": "Example Studio",
+  "description": "Warm contrast lift with soft bloom and optional film grain. Native MODUS declarative plugin template.",
+  "category": "visual-effects",
+  "kind": "video-effect",
+  "runtime": "modus-native",
+  "permissions": ["render:video", "preview:css"],
+  "compatibility": { "minAppVersion": "1.15.0", "platforms": ["win32", "darwin", "linux"] },
+  "params": [
+    { "key": "warmth", "label": "Warmth", "min": 0, "max": 100, "step": 1, "default": 35, "unit": "%", "kind": "range" },
+    { "key": "bloom", "label": "Bloom", "min": 0, "max": 100, "step": 1, "default": 45, "unit": "%", "kind": "range" },
+    { "key": "grain", "label": "Film grain", "min": 0, "max": 30, "step": 1, "default": 6, "unit": "", "kind": "range" },
+    { "key": "tint", "label": "Shadow tint", "kind": "color", "default": "#1b2a4a" }
+  ],
+  "preview": {
+    "css": "contrast({{bloom100}}%) sepia({{warmthDec}}) saturate(1.12)",
+    "blend": "soft-light",
+    "note": "Preview uses CSS filters; export uses the FFmpeg video chain."
+  },
+  "videoChain": "eq=contrast={{bloomBright}}%:saturation=1.12,colorbalance=rs={{warmthDec}}:gs={{warmthHalf}}:bs={{warmthNeg}},noise=alls={{grain}}:allf=t",
+  "audioChain": "",
+  "presets": [
+    { "name": "Subtle Warmth", "params": { "warmth": 20, "bloom": 30, "grain": 4, "tint": "#1b2a4a" } },
+    { "name": "Big Screen", "params": { "warmth": 55, "bloom": 70, "grain": 12, "tint": "#141e33" } }
+  ]
+}

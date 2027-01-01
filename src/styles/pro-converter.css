@@ -1,0 +1,53 @@
+/* Media Converter — pro queue, presets, preflight and per-item editor */
+
+.pc-preset-block { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.pc-preset-save { display: flex; gap: 6px; align-items: center; }
+.pc-preset-save .input { flex: 1; min-width: 0; }
+.pc-preset-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.pc-preset-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #0d0d0d; max-width: 100%; }
+.pc-preset-chip > button:first-child { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--text-2); padding: 5px 8px; font-size: 11.5px; cursor: pointer; text-align: left; }
+.pc-preset-chip > button:first-child:hover:not(:disabled) { color: #ffffff; background: rgba(255, 255, 255, 0.05); }
+.pc-preset-chip > button:first-child:disabled { opacity: 0.5; cursor: default; }
+.pc-preset-sub { font-family: var(--font-mono); font-size: 9.5px; color: var(--dim); white-space: nowrap; }
+.pc-preset-chip > button:last-child { display: grid; place-items: center; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--dim); padding: 0 6px; cursor: pointer; }
+.pc-preset-chip > button:last-child:hover { color: #ff7a84; background: rgba(255, 60, 72, 0.08); }
+
+.pc-counts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.pc-count { font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+.pc-count-queued { color: #c9c9c9; border-color: #3a3a3a; }
+.pc-count-running { color: #7fc7ff; border-color: rgba(90, 170, 255, 0.4); }
+.pc-count-done { color: #7fe0a3; border-color: rgba(90, 210, 140, 0.35); }
+.pc-count-failed { color: #ff8a94; border-color: rgba(255, 90, 105, 0.4); }
+.pc-count-skipped { color: #ffbf6b; border-color: rgba(255, 180, 90, 0.35); }
+
+.pc-run-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.pc-run-subactions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+
+.pc-preflight { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, 0.02); }
+.pc-preflight-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.pc-preflight-title strong { display: inline-flex; align-items: center; gap: 6px; color: #ffffff; }
+.pc-warn { display: flex; align-items: flex-start; gap: 6px; font-size: 11px; line-height: 1.45; color: #ffbf6b; }
+.pc-warn svg { flex-shrink: 0; margin-top: 1px; }
+.pc-preflight-ok { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #7fe0a3; }
+
+.pc-item-warn { display: flex; flex-direction: column; gap: 3px; }
+.pc-item-warn .pc-warn { font-size: 10.5px; }
+.pc-item-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 2px; }
+.pc-tool-btn { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--line); background: #101010; color: var(--text-2); font-size: 11px; cursor: pointer; white-space: nowrap; }
+.pc-tool-btn:hover:not(:disabled) { border-color: var(--line-3, #444444); color: #ffffff; background: #171717; }
+.pc-tool-btn:disabled { opacity: 0.4; cursor: default; }
+.pc-tool-btn.pc-danger:hover:not(:disabled) { border-color: rgba(255, 60, 72, 0.6); color: #ff7a84; background: rgba(255, 60, 72, 0.06); }
+.pc-tool-btn.pc-icon { padding: 0; width: 26px; justify-content: center; }
+
+.pc-edit-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding: 11px; border: 1px solid var(--line-2, #333333); border-radius: 10px; background: rgba(255, 255, 255, 0.025); }
+.pc-edit-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.pc-edit-head strong { color: #ffffff; }
+.pc-edit-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pc-output-meta { font-size: 11px; line-height: 1.45; color: var(--text-2); word-break: break-word; }
+.pc-output-meta span { color: var(--dim); }
+.pc-queue-note { font-size: 11px; color: var(--muted); line-height: 1.45; }
+
+@media (max-width: 640px) {
+  .pc-run-actions { align-items: flex-start; }
+  .pc-run-subactions { justify-content: flex-start; }
+}

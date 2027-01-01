@@ -1,0 +1,100 @@
+/* MODUS Video Studio Pro — Plugin Manager detail fixes and late overrides */
+.vpp-param span { text-align: right; font-family: 'JetBrains Mono', monospace; font-size: 9px; color: #cbd5e1; }
+.vpp-settings { flex-direction: column; align-items: stretch; gap: 7px; }
+.vpp-settings .vpp-param { grid-template-columns: minmax(70px, 1fr) minmax(70px, 1.4fr) 42px; }
+.vpp-settings .vpp-param select, .vpp-settings .vpp-param input[type="color"] { width: 100%; }
+.vpp-settings .vpp-card-actions { border-top: none; padding-top: 0; }
+.vpp-empty-sub { font-size: 10px; color: #6f7b92; line-height: 1.5; }
+.vpp-dir span { overflow: hidden; text-overflow: ellipsis; }
+.vpp-ext .vpp-badge { flex: 0 0 auto; }
+.vpp-ext .vpp-chips { flex-basis: 100%; }
+.vpp-ext .vpp-ext-path { flex: 1 1 100%; }
+.vpp-json { background: #060a11 !important; }
+.vpp-sdk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.vpp-sdk-grid > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.vpp-sdk-grid .vpp-card-actions { border-top: none; padding-top: 0; margin-top: 0; }
+.vpp-sdk-grid textarea { min-height: 190px; }
+.vpp-sec-grid > div { padding: 8px 9px; background: #080c14; border: 1px solid var(--vp-line); border-radius: 6px; display: flex; flex-direction: column; gap: 4px; }
+.vpp-sec-grid strong { font-size: 10.5px; color: #e6ebf4; font-weight: 600; }
+.vpp-sec-grid p { font-size: 10px; line-height: 1.5; color: #96a2b8; margin: 0; }
+.vpp-card-actions .vpm-btn.on { background: rgba(163, 230, 53, .2); border-color: rgba(163, 230, 53, .55); color: #ecfccb; }
+@media (max-width: 900px) { .vpp-sdk-grid { grid-template-columns: 1fr; } }
+
+/* ---- Preview / monitor subtle fixes ---- */
+.vp-pre-monitors .vpd-head { height: 24px; }
+.vpa-comp .vpp-controls { border-top: 1px solid var(--vp-line); }
+.vpa-comp .vpp-stage-wrap { padding: 6px; }
+.an-stage-cell .vpd-body, .an-flipbook .vpd-body, .ch-stage .vpd-body { background: #05070c; }
+
+/* ---- Media panel / source monitor ---- */
+.vpp-source-panel .vpp-source-wrap { flex: 1 1 auto; }
+.vpm-root > .vpm-detail + .vpm-empty { min-height: 80px; }
+
+/* ---- Character puppet stage height on small screens ---- */
+@media (max-width: 1320px) {
+  .ch-trig-row { grid-template-columns: 24px minmax(44px, .8fr) minmax(56px, 1fr) minmax(50px, .8fr) 24px 20px; }
+  .ch-puppet-wrap { padding: 6px 8px 24px; }
+  .ch-stage .vpd-body.vpd-fill { min-height: 0; }
+  .pup-svg { max-height: 100%; height: auto; width: auto; max-width: 100%; }
+}
+.vp-ws-character .vpd-panel .vpd-body { overflow: hidden; }
+
+/* ---- Timeline small refinements ---- */
+.vpt-root.mode-audio .vpt-toolbar { padding-top: 3px; padding-bottom: 3px; }
+.vpt-root.mode-layers .vpt-track-row.video { background: linear-gradient(90deg, rgba(34, 211, 238, .04), transparent 45%); }
+.vpt-root.mode-audio .vpt-head-sticky { background: #09121b; }
+
+/* ---- Audio Suite small layout fixes ---- */
+.va-top > .vpd-panel .vpa-vo, .va-bot > .vpd-panel .vpa-vo { padding: 7px; }
+.va-bot .vpa-mixer-head span { display: none; }
+@media (max-width: 1080px) {
+  .va-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(230px, .8fr); }
+  .va-mid { grid-template-columns: minmax(0, 1.45fr) minmax(230px, 1fr); }
+}
+
+/* ---- AI panel spacing fixes ---- */
+.vpa-root > .vpf-note, .vpa-root > .vpe-hint { flex: 0 0 auto; }
+.vpa-ai-plan .vpm-btn { align-self: flex-start; }
+.vpa-clip .vpa-approve { margin-top: 1px; }
+.vpa-exports .vpm-btn { min-height: 23px; }
+/* Media grid must not collapse its rows: explicit thumb height and stretch inside the panel body */
+.vpm-root > .vpm-grid { flex: 1 1 0% !important; align-content: start; grid-auto-rows: max-content; }
+.vpm-item { flex: 0 0 auto; }
+.vpm-thumb { height: 98px; aspect-ratio: auto; flex: 0 0 auto; }
+.vpm-root > .vpm-searchbar, .vpm-root > .vpm-filters, .vpm-root > .vpm-tabs { flex: 0 0 auto; }
+.vpm-root > .vpm-detail { flex: 0 0 auto; max-height: 46%; overflow-y: auto; }
+/* Media panel: compact controls at narrow widths so the grid keeps usable height */
+.vpm-tabs { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; white-space: nowrap; }
+.vpm-tabs::-webkit-scrollbar { display: none; }
+.vpm-tabs button { flex: 0 0 auto; }
+.vpm-searchbar { gap: 4px; padding: 5px 6px 3px; }
+.vpm-search { flex: 1 1 100%; padding: 0 5px; }
+.vpm-search input { padding: 3px 0 !important; font-size: 10.5px !important; }
+.vpm-searchbar select { flex: 1 1 40%; min-width: 0; max-width: none; font-size: 10px; padding: 2px 3px; }
+.vpm-filters { gap: 3px; padding: 1px 6px 4px; }
+.vpm-filters select { flex: 1 1 46%; max-width: none; min-width: 0; font-size: 9.5px; padding: 1px 2px; }
+.vpm-note { font-size: 9.5px; line-height: 1.4; }
+.vpm-filters .vpm-note { flex: 1 1 100%; display: block; }
+.vpm-filters .vpm-btn { min-height: 20px; padding: 2px 6px; font-size: 9.5px; }
+@media (max-width: 1320px) {
+  .vp-pre-left > [data-panel="media"] { height: 372px; }
+  .vp-pre-left > .vpd-panel { height: 262px; }
+  .vp-pre-left > [data-panel="text"] { height: 344px; }
+  .vpm-thumb { height: 88px; }
+  .vpm-tabs { padding: 0 4px; gap: 2px; }
+  .vpm-tabs button { padding: 0 6px; font-size: 10px; }
+  .vpm-tabs .vpm-tool { display: none; }
+  .vpm-tabs .vpm-grow { display: none; }
+  .vpm-grid { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; padding: 5px; }
+  .vpg-root .vpm-grid, .vpe-root .vpm-grid { padding: 4px; }
+}
+@media (max-width: 1320px) {
+  .vp-pre-left > .vpd-panel[data-panel="media"] { height: 372px; }
+  .vp-pre-left > .vpd-panel[data-panel="text"] { height: 344px; }
+  .vp-pre-left > .vpd-panel[data-panel="effects"] { height: 262px; }
+}
+/* Plugin Manager badges must flow in the card header (the preview badge is absolutely positioned) */
+.vpp-card .vpp-badge, .vpp-ext .vpp-badge { position: static; inset: auto; z-index: auto; pointer-events: auto; backdrop-filter: none; font-family: 'Inter', sans-serif; font-size: 8px; letter-spacing: .06em; border: 1px solid transparent; }
+.vpp-card .vpp-badge.ok { border-color: rgba(52, 211, 153, .32); }
+.vpp-card .vpp-badge.new { border-color: rgba(163, 230, 53, .3); }
+.vpp-card .vpp-badge.off, .vpp-ext .vpp-badge.off { border-color: rgba(148, 163, 184, .24); }

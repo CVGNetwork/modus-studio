@@ -1,0 +1,59 @@
+/* GIF Studio pro tools: trim timeline, custom presets and export queue */
+
+.gif-pro-preset-save { display: flex; gap: 6px; margin-top: 8px; }
+.gif-pro-preset-save .input { flex: 1; min-width: 0; }
+.gif-pro-preset.preset-card { display: flex; flex-direction: row; align-items: stretch; gap: 0; padding: 0; overflow: hidden; cursor: default; }
+.gif-pro-preset .gif-pro-preset-apply { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 8px 10px; background: transparent; border: 0; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.gif-pro-preset .gif-pro-preset-apply strong { font-size: 12px; font-weight: 600; color: inherit; overflow-wrap: anywhere; }
+.gif-pro-preset .gif-pro-preset-apply span { font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+.gif-pro-preset .gif-pro-preset-apply:disabled { opacity: 0.55; cursor: default; }
+.gif-pro-preset .gif-pro-preset-del { flex-shrink: 0; display: grid; place-items: center; width: 30px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; }
+.gif-pro-preset .gif-pro-preset-del:hover:not(:disabled) { color: #ffffff; background: rgba(220, 30, 45, 0.35); }
+.gif-pro-preset .gif-pro-preset-del:disabled { opacity: 0.5; cursor: default; }
+
+.gif-pro-editing { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border: 1px solid var(--accent-line); border-radius: 9px; background: var(--accent-soft); font-size: 11.5px; line-height: 1.45; color: var(--text-2); }
+.gif-pro-editing > span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+
+.gif-pro-create-row { display: flex; gap: 6px; align-items: stretch; }
+.gif-pro-create-row .btn { flex: 1; min-width: 0; }
+.gif-pro-create-row .btn-primary { flex: 1.25; }
+
+.gif-pro-trim { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(10, 10, 10, 0.55); display: flex; flex-direction: column; gap: 9px; }
+.gif-pro-trim-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.gif-pro-trim-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gif-pro-loop { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); cursor: pointer; user-select: none; }
+.gif-pro-loop input { accent-color: var(--accent); margin: 0; }
+.gif-pro-track { position: relative; height: 54px; border: 1px solid var(--line-2); border-radius: 8px; background-color: #0d0d0d; background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.05) 0 1px, transparent 1px 10px); cursor: pointer; touch-action: none; user-select: none; }
+.gif-pro-ticks { position: absolute; inset: 0; pointer-events: none; }
+.gif-pro-ticks span { position: absolute; bottom: 4px; transform: translateX(-50%); font-family: var(--font-mono); font-size: 9px; color: #7d7d7d; white-space: nowrap; }
+.gif-pro-ticks span:first-child { transform: none; }
+.gif-pro-ticks span:last-child { transform: translateX(-100%); }
+.gif-pro-outside { position: absolute; top: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, 0.58); border-radius: 8px 0 0 8px; pointer-events: none; }
+.gif-pro-outside.right { border-radius: 0 8px 8px 0; }
+.gif-pro-range { position: absolute; top: 3px; bottom: 3px; min-width: 2px; border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); border-radius: 4px; background: rgba(250, 63, 72, 0.16); box-shadow: inset 0 0 0 1px rgba(250, 63, 72, 0.22); pointer-events: none; }
+.gif-pro-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ffffff; box-shadow: 0 0 8px rgba(255, 255, 255, 0.55); pointer-events: none; z-index: 2; }
+.gif-pro-handle { position: absolute; top: 50%; width: 16px; height: 34px; transform: translate(-50%, -50%); display: grid; place-items: center; padding: 0; border: 1px solid #ff5b66; border-radius: 5px; background: linear-gradient(180deg, #ff4552, #c80f1e); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); cursor: ew-resize; touch-action: none; z-index: 3; }
+.gif-pro-handle span { width: 2px; height: 13px; margin-left: -2px; border-radius: 2px; background: rgba(255, 255, 255, 0.85); box-shadow: 3px 0 0 rgba(255, 255, 255, 0.55); pointer-events: none; }
+.gif-pro-handle.start { border-radius: 5px 8px 8px 5px; }
+.gif-pro-handle.end { border-radius: 8px 5px 5px 8px; }
+.gif-pro-handle:hover { filter: brightness(1.12); }
+.gif-pro-handle:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+.gif-pro-queue-panel .studio-panel-title { align-items: center; flex-wrap: wrap; gap: 8px; }
+.gif-pro-queue-title { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gif-pro-queue-head-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.gif-pro-qlist { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.gif-pro-qrow { display: flex; align-items: flex-start; gap: 10px; padding: 9px; border: 1px solid var(--line); border-radius: 10px; background: rgba(12, 12, 12, 0.6); }
+.gif-pro-qrow.running { border-color: var(--accent-line); }
+.gif-pro-qrow.error { border-color: rgba(250, 63, 72, 0.35); }
+.gif-pro-qrow.active { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.gif-pro-qthumb { width: 62px; flex-shrink: 0; aspect-ratio: 16 / 10; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px; background: #090909; overflow: hidden; color: var(--muted); }
+.gif-pro-qthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gif-pro-qmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.gif-pro-qtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gif-pro-qtop strong { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gif-pro-qactions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: flex-end; flex-shrink: 0; max-width: 150px; }
+@media (max-width: 760px) {
+  .gif-pro-qrow { flex-wrap: wrap; }
+  .gif-pro-qactions { max-width: none; justify-content: flex-start; width: 100%; }
+}

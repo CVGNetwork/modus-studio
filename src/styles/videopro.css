@@ -1,0 +1,5 @@
+/* MODUS Video Studio Pro — master stylesheet */
+@import './videopro-chrome.css';
+@import './videopro-workspace.css';
+@import './videopro-panels.css';
+@import './videopro-fixes.css';

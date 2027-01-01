@@ -1,0 +1,5 @@
+/* MODUS Professional Image Studio — shared desktop chrome, panels and dialogs */
+@import './proimage-chrome.css';
+@import './proimage-workspace.css';
+@import './proimage-panels.css';
+@import './proimage-dialogs.css';

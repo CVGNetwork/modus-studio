@@ -1,0 +1,94 @@
+/* MODUS — top tool tabs, aligned More menu, card trash buttons, device settings */
+
+/* Direct tool tabs across the top deck. The More menu aligns to its trigger. */
+.topdeck-nav { flex-wrap: nowrap; }
+.topdeck-tab { text-decoration: none; }
+.topdeck-tab > svg:first-child { display: none; }
+.topdeck-link { padding: 0 11px; font-size: 13px; }
+.topdeck-actions .cmd-text { display: none; }
+.topdeck-more { cursor: pointer; }
+.topdeck-more.active { color: #ffffff; background: linear-gradient(180deg, rgba(255, 35, 51, 0.22), rgba(255, 35, 51, 0.06)); border-color: rgba(255, 35, 51, 0.42); }
+.topdeck-more.active > svg:first-child { color: #ff4552; opacity: 1; }
+
+.mega-panel { left: 0; transform: none; animation: megaDrop 0.16s ease; }
+.mega-panel::before { content: ''; position: absolute; top: -10px; left: var(--mega-caret-x, 28px); width: 16px; height: 10px; transform: translateX(-50%); background: var(--accent); clip-path: polygon(50% 0, 100% 100%, 0 100%); pointer-events: none; }
+@keyframes megaDrop {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.mega-section + .mega-section { margin-top: 16px; }
+.mega-section-title { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 8px; font-family: var(--font-mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #ff5b66; }
+.mega-section-title span { font-family: var(--font-body, Inter, system-ui, sans-serif); font-size: 10.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #858585; }
+.mega-panel-all .mega-grid { margin-bottom: 0; }
+
+/* Card trash buttons */
+.asset-trash, .proj-trash { position: absolute; top: 8px; right: 8px; z-index: 6; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.16); background: rgba(8, 8, 8, 0.84); color: #ff9aa2; cursor: pointer; backdrop-filter: blur(6px); transition: background 0.14s, border-color 0.14s, color 0.14s; }
+.asset-trash:hover:not(:disabled), .proj-trash:hover:not(:disabled) { background: #d81525; border-color: #ff4552; color: #ffffff; }
+.asset-trash:disabled, .proj-trash:disabled { opacity: 0.5; cursor: default; }
+.proj-trash { top: 10px; right: 10px; }
+div.proj-card { font: inherit; color: inherit; }
+.proj-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Settings — device rows */
+.device-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.device-note { font-size: 11.5px; color: var(--muted); line-height: 1.55; }
+.device-cap { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Responsive top navigation. Lower-priority direct tabs drop off before the
+   bar can crowd the tools on the right. Every tool stays in More. */
+@media (max-width: 1960px) {
+  .topdeck-actions .cmd-key { display: none; }
+  .topdeck-actions .project-switch { max-width: 170px; padding-left: 9px; }
+  .topdeck-actions .project-select { max-width: 110px; }
+}
+/* Fancy MODUS STUDIO wordmark in the top bar. It uses the same chrome and
+   red-hot treatment as the face mark: slanted MODUS, then a red rule and STUDIO. */
+.topdeck-brand-text { display: flex; flex-direction: column; gap: 5px; line-height: 1; }
+.topdeck-brand .brand-name { padding-right: 0; }
+.topdeck-brand .studio-row { display: inline-flex; align-items: center; gap: 6px; padding-right: 0.08em; transform: skewX(-7deg); transform-origin: left center; }
+.topdeck-brand .studio-rule { width: 15px; height: 2px; flex-shrink: 0; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 35, 51, 0), #ff2b3a); box-shadow: 0 0 7px rgba(255, 35, 51, 0.55); }
+.topdeck-brand .studio-word { font-family: var(--font-poster, 'Bebas Neue', sans-serif); font-weight: 400; font-size: 12.5px; line-height: 0.9; letter-spacing: 0.3em; padding-right: 0; color: transparent; background: linear-gradient(180deg, #fff0f1 0%, #ff8a93 32%, #ff2333 66%, #c00c1a 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 8px rgba(255, 35, 51, 0.4)); white-space: nowrap; }
+.topdeck-brand .studio-dot { width: 4px; height: 4px; border-radius: 50%; flex-shrink: 0; background: #ff2333; box-shadow: 0 0 8px rgba(255, 35, 51, 0.9); }
+
+@media (max-width: 1799px) {
+  .topdeck-brand { border-right: 0; padding-right: 0; gap: 8px; }
+  .topdeck-brand-text { gap: 4px; }
+  .topdeck-brand .brand-name { font-size: 18px; letter-spacing: 0.12em; }
+  .topdeck-brand .studio-row { gap: 4px; }
+  .topdeck-brand .studio-rule { width: 10px; height: 1.5px; }
+  .topdeck-brand .studio-word { font-size: 10px; letter-spacing: 0.27em; }
+  .topdeck-brand .studio-dot { width: 3px; height: 3px; }
+  .topdeck-actions .engine-pill { display: none; }
+  .topdeck-actions .topbar-tab-label { display: none; }
+  .topdeck-actions .project-switch-label { display: none; }
+  .topdeck-actions .project-switch { max-width: 150px; padding-left: 9px; }
+  .topdeck-actions .project-select { max-width: 100px; }
+}
+@media (max-width: 1659px) {
+  .topdeck-tab--lg { display: none; }
+}
+@media (max-width: 979px) {
+  .topdeck-brand-text { display: none; }
+  .topdeck-brand { gap: 0; }
+}
+@media (max-width: 1319px) {
+  .topdeck-tab--md { display: none; }
+}
+@media (max-width: 1080px) {
+  .topdeck-nav { display: flex; }
+  .topdeck-mobile { display: none; }
+  .topdeck-bar { gap: 8px; padding: 0 12px; }
+  .topdeck-link { padding: 0 9px; font-size: 12.5px; gap: 5px; height: 36px; }
+  .topdeck-actions .cmd-trigger { padding: 0 8px; }
+  .topdeck-actions .topbar-tab { padding: 0 8px; }
+}
+@media (max-width: 879px) {
+  .topdeck-tab--sm { display: none; }
+}
+@media (max-width: 839px) {
+  .topdeck-nav { display: none; }
+  .topdeck-mobile { display: inline-flex; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mega-panel { animation: none; }
+}

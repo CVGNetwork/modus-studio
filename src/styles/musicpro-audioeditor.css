@@ -1,0 +1,88 @@
+/* MODUS Music Studio Pro — dedicated Audio Editor module */
+
+.mpae {
+  border: 1px solid var(--line, #2a2a30);
+  background: var(--panel, #141417);
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+  --ae-accent: #ff5964;
+}
+.mpae-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 9px; }
+.mpae-head > div { flex: 1 1 420px; min-width: 0; }
+.mpae-head h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 3px; font-size: 14px; color: var(--text, #f0f0f2); }
+.mpae-head p { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--muted, #9a9aa5); }
+.mpae-pill { font-size: 10px; font-weight: 700; padding: 4px 9px; border-radius: 999px; border: 1px solid #5a2a2f; background: rgba(255, 89, 100, 0.12); color: #ffb3b8; white-space: nowrap; }
+
+.mpae-clipbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.mpae-clipbar label { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted, #9a9aa5); flex: 1 1 320px; min-width: 0; }
+.mpae-clipbar select { flex: 1; min-width: 0; height: 29px; border-radius: 6px; border: 1px solid var(--line, #2a2a30); background: #0b0c0f; color: var(--text, #f0f0f2); font-size: 11px; padding: 0 6px; }
+.mpae-meta { font-size: 10.5px; color: var(--muted, #9a9aa5); }
+
+.mpae-empty { padding: 22px 14px; border: 1px dashed var(--line, #2a2a30); border-radius: 8px; font-size: 11.5px; line-height: 1.55; color: var(--muted, #9a9aa5); text-align: center; margin-bottom: 8px; }
+.mpae-empty.err { border-color: #6a262d; color: #ff9ba2; }
+
+.mpae-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 5px; margin-bottom: 9px; }
+.mpae-info > div { border: 1px solid var(--line, #2a2a30); border-radius: 6px; padding: 5px 7px; background: #101115; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mpae-info span { font-size: 8.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted, #9a9aa5); }
+.mpae-info strong { font-size: 10.5px; font-weight: 600; color: var(--text, #f0f0f2); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+
+.mpae-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 9px; align-items: start; }
+.mpae-card { border: 1px solid var(--line, #2a2a30); border-radius: 8px; background: #101115; padding: 9px; display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.mpae-side { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.mpae-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.mpae-card-head strong { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text, #f0f0f2); }
+.mpae-card-head span { font-size: 9.5px; color: var(--muted, #9a9aa5); }
+
+.mpae-canvas-wrap { position: relative; width: 100%; border: 1px solid var(--line, #2a2a30); border-radius: 7px; overflow: hidden; background: #090a0d; }
+.mpae-canvas { display: block; width: 100%; height: auto; background: #090a0d; border: 1px solid var(--line, #2a2a30); border-radius: 7px; }
+.mpae-canvas-wrap .mpae-canvas { border: 0; border-radius: 0; }
+.mpae-hit { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: crosshair; }
+.mpae-ruler { display: flex; justify-content: space-between; font-size: 9px; color: var(--muted, #9a9aa5); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: -3px; }
+
+.mpae-btn {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 27px; padding: 0 9px; border-radius: 6px;
+  border: 1px solid var(--line, #2a2a30); background: #17181d; color: var(--text, #f0f0f2);
+  font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.mpae-btn:hover:not(:disabled) { border-color: var(--ae-accent); }
+.mpae-btn:disabled { opacity: 0.4; cursor: default; }
+.mpae-btn.primary { background: #b31826; border-color: #ff3b49; color: #fff; }
+.mpae-btn.primary:hover:not(:disabled) { background: #cf1e2e; }
+.mpae-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.mpae-gain { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--muted, #9a9aa5); }
+.mpae-gain input { width: 82px; accent-color: var(--ae-accent); }
+.mpae-gain em { font-style: normal; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: var(--text, #f0f0f2); min-width: 42px; }
+.mpae-note { margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--muted, #9a9aa5); }
+
+.mpae-field { display: flex; flex-direction: column; gap: 2px; font-size: 10px; color: var(--muted, #9a9aa5); min-width: 0; }
+.mpae-field select { width: 100%; height: 26px; border-radius: 5px; border: 1px solid var(--line, #2a2a30); background: #0b0c0f; color: var(--text, #f0f0f2); font-size: 10.5px; padding: 0 5px; }
+.mpae-params { display: flex; flex-direction: column; gap: 5px; max-height: 235px; overflow-y: auto; padding-right: 2px; }
+.mpae-range { display: grid; grid-template-columns: 82px 1fr 44px; align-items: center; gap: 4px; font-size: 9.5px; color: var(--muted, #9a9aa5); }
+.mpae-range input { width: 100%; min-width: 0; accent-color: var(--ae-accent); height: 12px; }
+.mpae-range em { font-style: normal; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; text-align: right; color: var(--text, #f0f0f2); }
+.mpae-toggle { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--text, #f0f0f2); cursor: pointer; }
+.mpae-toggle input { accent-color: var(--ae-accent); }
+
+.mpae-take { display: flex; align-items: center; gap: 5px; padding: 4px 5px; border-radius: 5px; background: #15161b; border: 1px solid transparent; }
+.mpae-take.on { border-color: var(--ae-accent); background: #1e1215; }
+.mpae-take button { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text, #f0f0f2); text-align: left; font-size: 10.5px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpae-take em { font-style: normal; font-size: 8.5px; color: var(--muted, #9a9aa5); }
+
+.mpae-preview { margin-top: 9px; border: 1px solid #6b5a24; border-radius: 8px; background: #15130d; padding: 9px; display: flex; flex-direction: column; gap: 7px; }
+.mpae-preview-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.mpae-preview-head strong { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #ffe2a3; }
+.mpae-preview-head > span { font-size: 10px; color: #c9b784; }
+.mpae-preview-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mpae-preview-btns .mpae-note { flex: 1 1 190px; }
+
+.mpae-msg { display: flex; align-items: flex-start; gap: 6px; margin-top: 9px; padding: 7px 9px; border-radius: 6px; border: 1px solid #2d5a40; background: rgba(52, 168, 108, 0.1); color: #9fe3bd; font-size: 11px; line-height: 1.45; }
+.mpae-msg.err { border-color: #6a262d; background: rgba(255, 59, 73, 0.1); color: #ff9ba2; }
+.mpae-details { margin-top: 9px; border-top: 1px solid var(--line, #2a2a30); padding-top: 7px; }
+.mpae-details summary { font-size: 10.5px; color: var(--muted, #9a9aa5); cursor: pointer; margin-bottom: 6px; }
+.mpae-spec { border: 1px solid var(--line, #2a2a30); border-radius: 6px; background: #090a0d; overflow: hidden; margin-bottom: 5px; }
+.mpae-svg { display: block; width: 100%; height: 100px; }
+
+@media (max-width: 760px) {
+  .mpae-editor-grid { grid-template-columns: 1fr; }
+}

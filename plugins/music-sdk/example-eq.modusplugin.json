@@ -1,0 +1,26 @@
+{
+  "manifestVersion": 1,
+  "id": "com.example.telephone-eq",
+  "name": "Telephone Tone EQ",
+  "version": "1.0.0",
+  "developer": "MODUS SDK Example",
+  "description": "A band-limited telephone voice EQ built on the allowlisted MODUS Console EQ engine. Great on lo-fi vocals, radio skits and filter sweeps.",
+  "kind": "effect",
+  "category": "eq",
+  "tags": ["example", "eq", "lofi", "vocal"],
+  "engine": "eq3",
+  "params": [
+    { "key": "lowDb", "label": "Low shelf", "default": -18, "min": -18, "max": 18, "step": 0.1, "unit": "dB", "kind": "range" },
+    { "key": "midDb", "label": "Mid", "default": 6, "min": -18, "max": 18, "step": 0.1, "unit": "dB", "kind": "range" },
+    { "key": "midHz", "label": "Mid frequency", "default": 1600, "min": 150, "max": 8000, "step": 10, "unit": "Hz", "kind": "range" },
+    { "key": "midQ", "label": "Mid Q", "default": 2.4, "min": 0.2, "max": 8, "step": 0.05, "kind": "range" },
+    { "key": "highDb", "label": "High shelf", "default": -14, "min": -18, "max": 18, "step": 0.1, "unit": "dB", "kind": "range" }
+  ],
+  "presets": [
+    { "name": "Phone Line", "params": { "lowDb": -18, "midDb": 6, "midHz": 1600, "midQ": 2.4, "highDb": -14 } },
+    { "name": "Radio Voice", "params": { "lowDb": -12, "midDb": 4, "midHz": 2200, "midQ": 1.6, "highDb": -8 } },
+    { "name": "Lo-fi Telephone", "params": { "lowDb": -18, "midDb": 8, "midHz": 1200, "midQ": 3.2, "highDb": -18 } }
+  ],
+  "permissions": ["audio.process"],
+  "license": "MIT"
+}

@@ -1,0 +1,223 @@
+/* MODUS — Photo Studio pro tools (Photoshop-style layered editor additions) */
+
+.le-inspector .ph-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 11px;
+  margin-top: 1px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.le-inspector .ph-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.le-inspector .ph-section-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.le-inspector .ph-section-head strong {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  line-height: 1.2;
+}
+.le-inspector .ph-section-head > div > span {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--dim);
+}
+.le-inspector .ph-sec-icon {
+  width: 25px;
+  height: 25px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+.le-inspector .ph-section-head .btn {
+  height: 24px;
+  padding: 0 6px;
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
+/* Sub-headings inside the Adjust section */
+.le-inspector .ph-subhead {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  color: var(--muted);
+}
+.le-inspector .ph-subhead > svg { color: var(--accent); flex-shrink: 0; }
+.le-inspector .ph-subhead:first-of-type { margin-top: 0; }
+
+/* Preset chips */
+.ph-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.ph-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 29px;
+  padding: 4px 5px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #0d0d0d;
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.15;
+  text-align: center;
+  transition: border-color 0.13s, background 0.13s, color 0.13s;
+}
+.ph-preset-chip:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ph-preset-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+.ph-preset-chip.is-reset { color: var(--muted); border-style: dashed; }
+.ph-preset-chip > svg { color: var(--accent); flex-shrink: 0; }
+
+/* Transform tool grid */
+.ph-transform-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.ph-transform-grid .btn {
+  justify-content: flex-start;
+  gap: 5px;
+  height: 29px;
+  padding: 0 7px;
+  font-size: 11px;
+  min-width: 0;
+}
+.ph-transform-grid .btn > svg { flex-shrink: 0; color: var(--muted); }
+.ph-transform-grid .btn:hover:not(:disabled) > svg { color: var(--accent); }
+.ph-transform-grid .ph-span-2 { grid-column: span 2; }
+
+/* Tone curve editor */
+.ph-curve-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(10, 10, 10, 0.55);
+}
+.ph-curve-svg {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 250px;
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: linear-gradient(135deg, #0c0c0c, #0f0f0f);
+  user-select: none;
+}
+.ph-curve-svg.is-disabled { opacity: 0.55; cursor: not-allowed; }
+.ph-curve-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ph-curve-readout strong { color: var(--accent); font-weight: 600; }
+.ph-curve-presets { display: flex; flex-wrap: wrap; gap: 5px; }
+.ph-curve-chip {
+  height: 25px;
+  padding: 0 9px;
+  font-size: 10.5px;
+  gap: 4px;
+}
+.ph-curve-chip:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Layer style cards reuse .le-card; keep spacing tight */
+.le-inspector .ph-section .le-card { gap: 8px; }
+.le-inspector .ph-section .le-card .range-field { margin: 0; }
+
+/* Brush, eyedropper and crop control bars */
+.le-brush-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #0d0d0d;
+  flex-shrink: 0;
+}
+.le-brush-color input[type='color'] {
+  width: 34px;
+  height: 28px;
+  padding: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.le-brush-color .mono {
+  font-size: 10px;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.le-brush-controls .btn { height: 30px; }
+
+/* Plugins panel inside the Photo Studio inspector */
+.le-inspector .le-plugins {
+  margin-top: 10px;
+  padding-top: 12px;
+  gap: 8px;
+}
+.ph-plugin-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ph-plugin-presets .ph-preset-chip {
+  padding: 4px 9px;
+  min-height: 27px;
+}
+.ph-plugin-card .btn-icon {
+  flex-shrink: 0;
+}
+
+/* Photo Studio header badge row wraps cleanly on small screens */
+.visual-page .page-actions { flex-wrap: wrap; }
+.ph-plugin-presets .ph-preset-chip:disabled { opacity: 0.45; cursor: not-allowed; }
+
+@media (max-width: 1180px) {
+  .le-inspector .ph-section-head > div > span { display: none; }
+}

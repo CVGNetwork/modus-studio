@@ -1,0 +1,24 @@
+/* 3D & Animation Studio — pro tools (history bar, camera views, clipboards) */
+
+.an-probar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #0d0d0d; }
+.an-probar .btn { height: 30px; padding: 0 10px; font-size: 11.5px; gap: 5px; }
+.an-probar-sep { width: 1px; height: 18px; background: var(--line); }
+.an-probar-hint { margin-left: auto; font-family: var(--font-mono); font-size: 8.6px; letter-spacing: 0.03em; color: var(--dim); line-height: 1.4; }
+
+.an-clip-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.an-clip-grid .btn { justify-content: center; height: 28px; padding: 0 6px; font-size: 10.5px; gap: 4px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.an-clip-grid .btn svg { flex-shrink: 0; }
+
+.an-kf-tools { display: flex; gap: 5px; flex-wrap: wrap; }
+.an-kf-tools .btn { justify-content: center; height: 26px; padding: 0 8px; font-size: 10.5px; gap: 4px; }
+.an-kf-tools .btn-danger { color: #ff9aa2; border-color: rgba(255, 93, 106, 0.25); background: rgba(255, 93, 106, 0.06); }
+.an-kf-tools .btn-danger:hover:not(:disabled) { background: rgba(255, 93, 106, 0.15); color: #ffffff; }
+
+.an-cam-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.an-cam-grid .btn { justify-content: center; height: 28px; padding: 0 6px; font-size: 11px; }
+.an-cam-row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.an-cam-row .btn { flex: 1; justify-content: center; height: 28px; padding: 0 8px; font-size: 11px; gap: 4px; }
+
+@media (max-width: 760px) {
+  .an-probar-hint { margin-left: 0; }
+}

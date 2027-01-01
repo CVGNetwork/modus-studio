@@ -1,0 +1,12 @@
+# Dependencies and local data
+node_modules/
+data/
+downloads/
+*.log
+.DS_Store
+.freebuff/
+.cloud-attachments/
+
+# Local secrets and machine settings
+.env
+.env.local
