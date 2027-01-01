@@ -9,6 +9,7 @@ import {
 import { PageHeader, Badge, cx } from '../components/ui';
 import { api as apiFetch, uploadAsset } from '../lib/api';
 import { useToast } from '../lib/store';
+import { reportNowPlaying, stopNowPlaying } from '../lib/nowPlaying';
 import {
   MPProject, MPTrack, MPClip, MPNote, MP_COLORS, createStarterProject, normalizeProject, mpUid, makeTrack,
   beatsPerBar, automationValueAt, projectEndBeat, snapBeat, beatsToSeconds,
@@ -139,6 +140,7 @@ export default function MusicStudioPro() {
   const [playing, setPlaying] = useState(false);
   const [playheadBeat, setPlayheadBeat] = useState(0);
   const playheadRef = useRef(0);
+  const npTokenRef = useRef<number | null>(null);
   playheadRef.current = playheadBeat;
   const [activeSceneSlot, setActiveSceneSlot] = useState<number | null>(null);
   const [recording, setRecording] = useState(false);
@@ -197,7 +199,11 @@ export default function MusicStudioPro() {
   useEffect(() => {
     engine.onTick = (beat: number) => {
       if (!mountedRef.current) return;
-      if (beat < 0) { setPlaying(false); return; }
+      if (beat < 0) {
+        setPlaying(false);
+        if (npTokenRef.current !== null) { const token = npTokenRef.current; npTokenRef.current = null; stopNowPlaying(token); }
+        return;
+      }
       playheadRef.current = beat;
       setPlayheadBeat(beat);
     };
@@ -482,7 +488,17 @@ export default function MusicStudioPro() {
     engine.stop();
     setPlaying(false);
     setActiveSceneSlot(null);
+    if (npTokenRef.current !== null) { const token = npTokenRef.current; npTokenRef.current = null; stopNowPlaying(token); }
   }, [engine]);
+
+  const reportPlayback = useCallback((detail: string) => {
+    npTokenRef.current = reportNowPlaying({
+      title: project.name || 'Untitled project',
+      source: 'Music Studio',
+      kind: 'Studio playback',
+      detail,
+    }, { stop: () => stopAll() });
+  }, [project.name, stopAll]);
 
   const handlePlay = useCallback(async () => {
     if (recordingRef.current) { stopAll(); return; }
@@ -492,10 +508,11 @@ export default function MusicStudioPro() {
       const from = Math.max(0, playheadRef.current >= 0 ? playheadRef.current : 0);
       await engine.play({ fromBeat: from, mode: 'arrangement' });
       setPlaying(true);
+      reportPlayback(`${Math.round(project.bpm)} BPM · ${project.tracks.length} track${project.tracks.length === 1 ? '' : 's'}`);
     } catch (e: any) {
       pushToast(String(e?.message || e || 'Playback could not start.'), 'error');
     }
-  }, [engine, pushToast, stopAll]);
+  }, [engine, pushToast, stopAll, reportPlayback, project.bpm, project.tracks.length]);
 
   const launchScene = useCallback(async (slot: number) => {
     if (recordingRef.current) { pushToast('Stop audio recording before launching a session scene.', 'info'); return; }
@@ -506,10 +523,11 @@ export default function MusicStudioPro() {
       await engine.play({ mode: 'session', sceneSlot: slot });
       setPlaying(true);
       setActiveSceneSlot(slot);
+      reportPlayback('Session scene playback');
     } catch (e: any) {
       pushToast(String(e?.message || e || 'Session scene could not start.'), 'error');
     }
-  }, [engine, pushToast]);
+  }, [engine, pushToast, reportPlayback]);
 
   const seek = useCallback((beat: number) => {
     const b = Math.max(0, beat);

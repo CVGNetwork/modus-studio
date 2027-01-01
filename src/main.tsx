@@ -18,6 +18,7 @@ import './styles/appearance.css';
 import './styles/proimage.css';
 import './styles/videopro.css';
 import './styles/media-nav.css';
+import './styles/modus-refresh.css';
 import { initAppearance } from './lib/appearance';
 import { APP_VERSION } from './lib/changelog';
 

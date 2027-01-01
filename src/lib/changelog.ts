@@ -2,7 +2,7 @@
 // The server (/api/system, /api/settings) and the client (sidebar, Settings,
 // What's New page) all read the version from here.
 
-export const APP_VERSION = '1.30.0';
+export const APP_VERSION = '1.31.0';
 export const APP_VERSION_SHORT = APP_VERSION.split('.').slice(0, 2).join('.');
 export const APP_RELEASED = '2027-01-01';
 
@@ -27,6 +27,22 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 };
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.31.0',
+    date: '2027-01-01',
+    title: 'Next-Generation MODUS Environment: New Navigation, Command Toolbar, Universal Media Bar, Command Center Dashboard and Customizable Workspaces',
+    summary:
+      'MODUS keeps its logo, black and charcoal surfaces, crimson accents, typography, projects, assets and existing studio functionality, and gains a unified professional shell. The primary navigation is now Dashboard, Creative Core, Projects, Media Library, Image Studio, Video Studio, Music Studio, Audio Studio, Streaming Studio, VTuber Studio and a searchable More panel, with icons, active indicators, hover descriptions, favorites, custom order and a collapsible vertical sidebar option. The global toolbar adds project selection, a command palette, appearance controls, notifications, background tasks, hardware information, connected integrations, plugin status, account and team access, and What\'s New. The Now Playing bar is now a universal media controller with play/pause, previous/next, seek, volume, output selection, source label, stop and minimize/expand. The Dashboard is rebuilt around a Welcome and Command Center, Featured Studios, live Production Overview totals, Recent Projects, What\'s New and the Activity Center. Page-based studios load inside a universal workspace frame with a module tools rail, center workspace, inspector and task panel, plus draggable/floating/hideable/resizable panels, presets (Professional, Compact, Beginner, Advanced, Dual monitor), per-module saved layouts, import/export and reset. Native studios keep their dedicated layouts and modes: Broadcast Studio keeps OBS and Streamlabs modes, VTuber keeps its preview/tracking/model workspaces, Video Studio Pro keeps its workspaces and panels, Music Studio Pro keeps its 15 studio environments and Image Studio Pro keeps its Photoshop and GIMP workspaces. Limits: the universal workspace frame applies to page-based modules; native pro studios use their own layout systems; external device playback is read-only; floating panels live inside the browser window and multi-monitor use relies on browser pop-out windows; output selection depends on browser audio device support; layout preferences are stored in this browser.',
+    items: [
+      { kind: 'new', text: 'New primary navigation: Dashboard, Creative Core, Projects, Media Library, Image Studio, Video Studio, Music Studio, Audio Studio, Streaming Studio, VTuber Studio and More. Includes icons, active indicators, hover descriptions, a searchable More panel, favorites and custom ordering; switch between the horizontal top bar and a collapsible vertical sidebar in Appearance.' },
+      { kind: 'new', text: 'Global toolbar panels: project selector, command palette with live search, appearance controls, What\'s New, hardware information, notifications, background tasks, connected integrations, plugin status and account/team access. Every panel reads live local workspace and system data.' },
+      { kind: 'new', text: 'Universal media bar under the navigation: current media, source, play/pause, previous/next audio player, progress seek, volume, audio output selection, Stop and minimize/expand. Controls native HTML audio players, integrates Music Studio Pro playback and Stop, and shows external device playback read-only.' },
+      { kind: 'new', text: 'Redesigned Dashboard: Welcome and Command Center with Create Project, Open Project, Resume Previous Session and Open Creative Core; Featured Studios grid; live Production Overview totals; Recent Projects; organized What\'s New; and Activity Center for exports, uploads, completed, failed and active processes.' },
+      { kind: 'new', text: 'Universal workspace layout for page-based creative modules: MODUS module toolbar, left tools rail, center workspace, right inspector and bottom task panel. Panels dock, undock, float, hide and resize; save named layouts per module, load them, import/export JSON, reset defaults and use Professional, Compact, Beginner, Advanced and Dual monitor presets. Includes dual-monitor pop-out and multi-window support through the browser.' },
+      { kind: 'updated', text: 'Module-specific modes preserved: Broadcast Studio switches between OBS Studio Mode and Streamlabs Mode; VTuber Studio keeps preview, tracking, pose, animation, model, expressions, accessories and webcam workspaces; Video Studio Pro keeps preview monitors, timeline, media browser, effects, audio mixer and properties; Music Studio Pro keeps arrangement, piano roll, mixer, instruments, effects and recording controls plus all 15 studio environments; Image Studio Pro keeps canvas, toolbars, layers, masks, properties, effects and its Photoshop and GIMP workspaces.' },
+      { kind: 'updated', text: 'README and release notes updated for v1.31.0. All studio routes, existing projects, library assets, render queue, workflows, settings and tools remain on the existing data store; the redesign extends the current Shell, Dashboard, Now Playing bar, Appearance controls and each module instead of adding a second application.' },
+    ],
+  },
   {
     version: '1.30.0',
     date: '2027-01-01',

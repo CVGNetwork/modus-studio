@@ -1,10 +1,9 @@
-// Local Now Playing API (studio side) + device media polling.
+// Local Now Playing API (studio side) + device media polling + universal media controls.
 // Every music player in MODUS reports what it plays here. The top bar shows the
-// state, and the local server mirrors it at GET/POST/DELETE /api/now-playing.
-// The server also watches Windows media sessions (Spotify, browsers, YouTube,
-// media players). MODUS playback stays first; device playback shows when no
-// MODUS player is active. State lives in memory only: it is not saved to the
-// database or to backups.
+// state and controls for native <audio> players, and the local server mirrors
+// the current track at GET/POST/DELETE /api/now-playing. The server also watches
+// Windows media sessions (Spotify, browsers, media players). MODUS playback stays
+// first; device playback shows when no MODUS player is active.
 
 export type NowPlayingInfo = {
   title: string;
@@ -24,15 +23,41 @@ export type NowPlayingTrack = NowPlayingInfo & {
   app?: string;
 };
 
+export type MediaOutput = { deviceId: string; label: string };
+
+export type MediaControls = {
+  type: 'media' | 'studio' | 'device' | 'none';
+  paused: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  muted: boolean;
+  outputId: string;
+  outputs: MediaOutput[];
+  canPlayPause: boolean;
+  canSeek: boolean;
+  canVolume: boolean;
+  canOutput: boolean;
+  canPrev: boolean;
+  canNext: boolean;
+};
+
 export type NowPlayingState = {
   playing: boolean;
   track: NowPlayingTrack | null;
   canStop: boolean;
+  controls: MediaControls;
 };
 
 type Listener = () => void;
 
-const EMPTY_STATE: NowPlayingState = { playing: false, track: null, canStop: false };
+const EMPTY_CONTROLS: MediaControls = {
+  type: 'none', paused: false, currentTime: 0, duration: 0, volume: 1, muted: false,
+  outputId: '', outputs: [], canPlayPause: false, canSeek: false, canVolume: false,
+  canOutput: false, canPrev: false, canNext: false,
+};
+const EMPTY_STATE: NowPlayingState = { playing: false, track: null, canStop: false, controls: EMPTY_CONTROLS };
+
 let studioState: NowPlayingState = EMPTY_STATE;
 let displayedState: NowPlayingState = EMPTY_STATE;
 let deviceTrack: NowPlayingTrack | null = null;
@@ -40,7 +65,10 @@ const listeners = new Set<Listener>();
 let nextToken = 0;
 let lastStamp = 0;
 let stopCallback: (() => void) | null = null;
+let activeMedia: HTMLAudioElement | null = null;
+let mediaOutputs: MediaOutput[] = [];
 let initialized = false;
+const mediaTokens = new WeakMap<HTMLMediaElement, number>();
 
 function emit() {
   for (const fn of [...listeners]) {
@@ -59,13 +87,57 @@ function clean(value: unknown, fallback: string, max: number): string {
   return s || fallback;
 }
 
+function audioElements(): HTMLAudioElement[] {
+  if (typeof document === 'undefined') return [];
+  return Array.from(document.querySelectorAll('audio')).filter((el) => {
+    const src = el.currentSrc || el.src || el.querySelector('source')?.src || '';
+    return Boolean(src);
+  });
+}
+
+function supportsSink(): boolean {
+  return typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+}
+
+function mediaControls(el: HTMLAudioElement): MediaControls {
+  const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+  const list = audioElements();
+  const canCycle = list.length > 1 && list.some((item) => item !== el);
+  return {
+    type: 'media',
+    paused: el.paused,
+    currentTime: Number.isFinite(el.currentTime) ? Math.max(0, el.currentTime) : 0,
+    duration,
+    volume: Math.max(0, Math.min(1, el.volume)),
+    muted: Boolean(el.muted),
+    outputId: String((el as any).sinkId || ''),
+    outputs: mediaOutputs,
+    canPlayPause: true,
+    canSeek: duration > 0,
+    canVolume: true,
+    canOutput: supportsSink() && mediaOutputs.length > 0,
+    canPrev: canCycle,
+    canNext: canCycle,
+  };
+}
+
 function refreshState() {
-  const next: NowPlayingState = studioState.playing && studioState.track
-    ? studioState
-    : deviceTrack
-      ? { playing: true, track: deviceTrack, canStop: false }
-      : EMPTY_STATE;
-  if (next === displayedState) return;
+  let next: NowPlayingState;
+  if (studioState.track) {
+    let controls: MediaControls;
+    if (studioState.track.origin === 'studio' && activeMedia) {
+      controls = mediaControls(activeMedia);
+    } else if (studioState.track.origin === 'device') {
+      controls = { ...EMPTY_CONTROLS, type: 'device' };
+    } else {
+      controls = { ...EMPTY_CONTROLS, type: 'studio', paused: !studioState.playing };
+    }
+    next = { ...studioState, controls };
+  } else if (deviceTrack) {
+    next = { playing: true, track: deviceTrack, canStop: false, controls: { ...EMPTY_CONTROLS, type: 'device' } };
+  } else {
+    next = EMPTY_STATE;
+  }
   displayedState = next;
   emit();
 }
@@ -99,7 +171,13 @@ function publishStop() {
 }
 
 /** Report that a player started music. Returns a token for stopNowPlaying. */
-export function reportNowPlaying(info: NowPlayingInfo, options?: { stop?: () => void }): number {
+export function reportNowPlaying(info: NowPlayingInfo, options?: { stop?: () => void; media?: HTMLAudioElement }): number {
+  const media = options?.media && options.media instanceof HTMLAudioElement ? options.media : null;
+  // Starting a studio player or another audio element takes over the bar; pause any other native player.
+  if (activeMedia && activeMedia !== media && !activeMedia.paused) {
+    try { activeMedia.pause(); } catch { /* ignore */ }
+  }
+  activeMedia = media;
   const token = ++nextToken;
   const at = stamp();
   const track: NowPlayingTrack = {
@@ -113,7 +191,7 @@ export function reportNowPlaying(info: NowPlayingInfo, options?: { stop?: () => 
     origin: 'studio',
   };
   stopCallback = options?.stop || null;
-  studioState = { playing: true, track, canStop: Boolean(stopCallback) };
+  studioState = { playing: true, track, canStop: Boolean(stopCallback), controls: EMPTY_CONTROLS };
   publishTrack(track);
   refreshState();
   return token;
@@ -122,11 +200,11 @@ export function reportNowPlaying(info: NowPlayingInfo, options?: { stop?: () => 
 /** Clear the readout. With a token, only that report is cleared (newer playback stays). */
 export function stopNowPlaying(token?: number) {
   if (token !== undefined && studioState.track && studioState.track.token !== token) return;
-  if (!studioState.playing && !studioState.track) return;
+  if (!studioState.track && !studioState.playing) return;
   stopCallback = null;
   studioState = EMPTY_STATE;
+  activeMedia = null;
   // Drop the last device reading too: it may be the browser's session for this very studio player.
-  // The next poll (about one second) shows any other app that is still playing.
   deviceTrack = null;
   publishStop();
   refreshState();
@@ -141,7 +219,14 @@ export function stopCurrentNowPlaying() {
     try { fn(); } catch { /* the player may already be stopped */ }
   }
   // A player that does not report its own stop (for example a paused audio element) is cleared here.
-  if (studioState.track?.token === token) stopNowPlaying(token);
+  if (studioState.track?.token === token) {
+    if (activeMedia) activeMedia = null;
+    studioState = EMPTY_STATE;
+    stopCallback = null;
+    deviceTrack = null;
+    publishStop();
+    refreshState();
+  }
 }
 
 export function subscribeNowPlaying(listener: Listener): () => void {
@@ -151,6 +236,87 @@ export function subscribeNowPlaying(listener: Listener): () => void {
 
 export function getNowPlaying(): NowPlayingState {
   return displayedState;
+}
+
+// ---------- Universal media controller actions ----------
+
+/** Play or pause the active native <audio> player. Studio Web Audio / device apps use Stop only. */
+export function toggleMediaPlayback(): void {
+  if (!activeMedia) return;
+  try {
+    if (activeMedia.paused) void activeMedia.play().catch(() => { /* autoplay block or missing file */ });
+    else activeMedia.pause();
+  } catch { /* ignore */ }
+}
+
+export function mediaSeek(seconds: number): void {
+  if (!activeMedia) return;
+  const dur = Number.isFinite(activeMedia.duration) && activeMedia.duration > 0 ? activeMedia.duration : 0;
+  if (!dur) return;
+  try {
+    activeMedia.currentTime = Math.max(0, Math.min(dur, seconds));
+    refreshState();
+  } catch { /* seek may not be possible yet */ }
+}
+
+export function mediaSetVolume(volume: number): void {
+  if (!activeMedia) return;
+  const v = Math.max(0, Math.min(1, volume));
+  try {
+    activeMedia.volume = v;
+    activeMedia.muted = v === 0;
+    refreshState();
+  } catch { /* ignore */ }
+}
+
+export function mediaToggleMute(): void {
+  if (!activeMedia) return;
+  try {
+    activeMedia.muted = !activeMedia.muted;
+    refreshState();
+  } catch { /* ignore */ }
+}
+
+export async function mediaSetOutput(deviceId: string): Promise<boolean> {
+  if (!activeMedia) return false;
+  const el = activeMedia as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> };
+  if (typeof el.setSinkId !== 'function') return false;
+  try {
+    await el.setSinkId(deviceId);
+    refreshState();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Cycle to the previous or next audio player on the page (sound library, audio editor, playlists). */
+export function mediaCycle(direction: -1 | 1): void {
+  const list = audioElements();
+  if (list.length < 2) return;
+  const currentIndex = activeMedia ? list.indexOf(activeMedia) : -1;
+  const start = currentIndex < 0 ? (direction > 0 ? -1 : 0) : currentIndex;
+  const target = list[(start + direction + list.length) % list.length];
+  if (!target || target === activeMedia) return;
+  try {
+    if (activeMedia && !activeMedia.paused) activeMedia.pause();
+    void target.play().catch(() => { /* missing media or blocked play */ });
+  } catch { /* ignore */ }
+}
+
+async function refreshMediaOutputs() {
+  try {
+    if (!navigator.mediaDevices?.enumerateDevices) return;
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const outputs = devices
+      .filter((d) => d.kind === 'audiooutput')
+      .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Audio output ${i + 1}` }));
+    const prev = JSON.stringify(mediaOutputs);
+    if (JSON.stringify(outputs) !== prev) {
+      mediaOutputs = outputs;
+      if (displayedState.track) refreshState();
+    }
+  } catch { /* device labels may require permission */ }
 }
 
 // ---------- Device media (Spotify, browsers, YouTube, other apps on this PC) ----------
@@ -233,24 +399,45 @@ export function initNowPlaying() {
   if (initialized || typeof document === 'undefined') return;
   initialized = true;
 
-  const tokens = new WeakMap<HTMLMediaElement, number>();
   const onMedia = (e: Event) => {
     const el = e.target;
     if (!(el instanceof HTMLAudioElement)) return;
     if (e.type === 'play') {
       const token = reportNowPlaying(mediaInfo(el), {
+        media: el,
         stop: () => { try { el.pause(); } catch { /* already stopped */ } },
       });
-      tokens.set(el, token);
-    } else if (e.type === 'pause' || e.type === 'ended') {
-      const token = tokens.get(el);
-      if (token !== undefined) {
-        tokens.delete(el);
+      mediaTokens.set(el, token);
+      void refreshMediaOutputs();
+    } else if (e.type === 'pause') {
+      const token = mediaTokens.get(el);
+      if (token === undefined || studioState.track?.token !== token || activeMedia !== el) return;
+      if (el.ended) {
+        mediaTokens.delete(el);
+        stopNowPlaying(token);
+        return;
+      }
+      // Paused by the user or the media bar: keep the track loaded so Play resumes it.
+      publishStop();
+      studioState = { ...studioState, playing: false };
+      refreshState();
+    } else if (e.type === 'ended') {
+      const token = mediaTokens.get(el);
+      if (token !== undefined && studioState.track?.token === token) {
+        mediaTokens.delete(el);
         stopNowPlaying(token);
       }
+    } else if ((e.type === 'timeupdate' || e.type === 'durationchange' || e.type === 'volumechange') && activeMedia === el) {
+      refreshState();
     }
   };
-  for (const type of ['play', 'pause', 'ended']) document.addEventListener(type, onMedia, true);
+  for (const type of ['play', 'pause', 'ended', 'timeupdate', 'durationchange', 'volumechange']) {
+    document.addEventListener(type, onMedia, true);
+  }
+  if (typeof navigator !== 'undefined' && navigator.mediaDevices) {
+    navigator.mediaDevices.addEventListener?.('devicechange', () => { void refreshMediaOutputs(); });
+  }
+  void refreshMediaOutputs();
 
   // Tell the local API when this page closes, so it does not keep a stale track.
   const leave = () => { if (studioState.track) publishStop(); };
