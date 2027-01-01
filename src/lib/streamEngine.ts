@@ -1,4 +1,4 @@
-// Streaming Studio runtime engine: canvas scene compositor, Web Audio mixer,
+// MODUS Broadcast Studio runtime engine: canvas scene compositor, Web Audio mixer,
 // capture sources, MediaRecorder and WebSocket ingest to the local server.
 // The engine is UI-agnostic; Streaming.tsx drives it and renders the controls.
 import type { StreamAudioCfg, StreamScene, StreamSource } from './streaming';
@@ -1355,6 +1355,103 @@ export class StreamEngine {
     ctx.restore();
   }
 
+  private drawCountdown(ctx: CanvasRenderingContext2D, src: StreamSource, W: number, H: number) {
+    const x = src.x * W;
+    const y = src.y * H;
+    const w = src.w * W;
+    const h = src.h * H;
+    if (w <= 8 || h <= 8) return;
+    const accent = /^#[0-9a-f]{6}$/i.test(String(src.widgetAccent || '')) ? String(src.widgetAccent) : '#ff2333';
+    const label = String(src.widgetLabel || 'Starting in').slice(0, 40);
+    const total = Math.max(1, Number(src.widgetTarget) || 300);
+    const endsAt = Number.isFinite(Number(src.widgetEndsAt)) ? Number(src.widgetEndsAt) : 0;
+    const remainMs = endsAt > 0 ? Math.max(0, endsAt - Date.now()) : total * 1000;
+    const totalSec = Math.ceil(remainMs / 1000);
+    const hh = Math.floor(totalSec / 3600);
+    const mm = Math.floor((totalSec % 3600) / 60);
+    const ss = totalSec % 60;
+    const clock = totalSec >= 3600
+      ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
+      : `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
+    const radius = Math.min(Math.max(8, 22 * (H / 1080)), h * 0.24);
+    ctx.save();
+    roundRectPath(ctx, x, y, w, h, radius);
+    const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+    grad.addColorStop(0, 'rgba(12,12,18,0.92)');
+    grad.addColorStop(1, 'rgba(28,28,40,0.9)');
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(2, 4 * (H / 1080));
+    ctx.stroke();
+    const labelPx = Math.max(10, Math.min(h * 0.2, w * 0.06));
+    const clockPx = Math.max(18, Math.min(h * 0.5, w * 0.25));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.font = `600 ${labelPx}px "JetBrains Mono", monospace`;
+    ctx.fillText(label.toUpperCase(), x + w / 2, y + h * 0.28, w * 0.86);
+    ctx.fillStyle = totalSec === 0 ? 'rgba(255,255,255,0.45)' : '#ffffff';
+    ctx.font = `700 ${clockPx}px "JetBrains Mono", monospace`;
+    ctx.fillText(clock, x + w / 2, y + h * 0.63, w * 0.86);
+    ctx.restore();
+  }
+
+  private drawChat(ctx: CanvasRenderingContext2D, src: StreamSource, W: number, H: number) {
+    const x = src.x * W;
+    const y = src.y * H;
+    const w = src.w * W;
+    const h = src.h * H;
+    if (w < 20 || h < 20) return;
+    const accent = /^#[0-9a-f]{6}$/i.test(String(src.widgetAccent || '')) ? String(src.widgetAccent) : '#2fe0b4';
+    const radius = Math.min(18, w * 0.04);
+    ctx.save();
+    ctx.fillStyle = 'rgba(12, 13, 17, 0.82)';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, radius);
+    else ctx.rect(x, y, w, h);
+    ctx.fill();
+    const headerH = Math.min(46, h * 0.13);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    ctx.fillRect(x, y, w, headerH);
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(x + headerH * 0.5, y + headerH / 2, Math.max(3, headerH * 0.12), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 ${Math.max(11, headerH * 0.36)}px "Space Grotesk", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('STREAM CHAT · LOCAL', x + headerH * 0.88, y + headerH / 2, w - headerH * 1.8);
+    const messages = Array.isArray(src.chatMessages) ? src.chatMessages.slice(-6) : [];
+    const bodyTop = y + headerH + 8;
+    const bodyH = Math.max(10, h - headerH - 14);
+    if (messages.length === 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.font = `500 ${Math.max(11, Math.min(18, h * 0.075))}px "Inter", sans-serif`;
+      ctx.fillText('No messages yet. Open Creator → Chat to send a local message.', x + 14, bodyTop + bodyH * 0.35, w - 28);
+      ctx.restore();
+      return;
+    }
+    const rowH = Math.min(bodyH / Math.min(5, messages.length), Math.max(24, h * 0.14));
+    const fontSize = Math.max(11, Math.min(24, rowH * 0.42));
+    ctx.font = `600 ${fontSize}px "Inter", sans-serif`;
+    let rowY = bodyTop;
+    for (const msg of messages.slice(-5)) {
+      const userColor = /^#[0-9a-f]{6}$/i.test(String(msg.accent || '')) ? String(msg.accent) : accent;
+      const user = String(msg.user || 'Viewer');
+      ctx.fillStyle = userColor;
+      ctx.fillText(user, x + 14, rowY + rowH * 0.45, w * 0.3);
+      const userW = Math.min(ctx.measureText(user).width, w * 0.3);
+      ctx.fillStyle = '#f2f3f7';
+      ctx.font = `500 ${fontSize}px "Inter", sans-serif`;
+      ctx.fillText(`${String(msg.text || '')}`.slice(0, 180), x + 14 + userW + fontSize * 0.4, rowY + rowH * 0.45, w - 28 - userW - fontSize * 0.4);
+      ctx.font = `600 ${fontSize}px "Inter", sans-serif`;
+      rowY += rowH;
+    }
+    ctx.restore();
+  }
+
   private drawSource(ctx: CanvasRenderingContext2D, src: StreamSource, W: number, H: number, now: number) {
     const x = src.x * W;
     const y = src.y * H;
@@ -1385,6 +1482,16 @@ export class StreamEngine {
     }
     if (src.type === 'goal') {
       this.drawGoal(ctx, src, W, H);
+      ctx.restore();
+      return;
+    }
+    if (src.type === 'countdown') {
+      this.drawCountdown(ctx, src, W, H);
+      ctx.restore();
+      return;
+    }
+    if (src.type === 'chat') {
+      this.drawChat(ctx, src, W, H);
       ctx.restore();
       return;
     }

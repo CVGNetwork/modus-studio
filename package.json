@@ -1,6 +1,6 @@
 {
   "name": "modus",
-  "version": "1.22.1",
+  "version": "1.26.0",
   "private": true,
   "description": "MODUS — private AI creative production ecosystem by CVG Network Studios",
   "type": "module",
@@ -18,6 +18,9 @@
     "@fontsource/inter": "^5.1.0",
     "@fontsource/jetbrains-mono": "^5.1.0",
     "@fontsource/space-grotesk": "^5.1.0",
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "@pixiv/three-vrm": "^3.7.0",
+    "@pixiv/three-vrm-animation": "^3.7.0",
     "@theprogrammingiantpanda/xcfreader": "^1.1.0",
     "ag-psd": "^34.4.6",
     "gifenc": "^1.0.3",

@@ -1,0 +1,5 @@
+/* First-run personalization dialog */
+.welcome-form { display: flex; flex-direction: column; gap: 14px; }
+.welcome-form .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.welcome-lead { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text-2); }
+.welcome-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; width: 100%; }

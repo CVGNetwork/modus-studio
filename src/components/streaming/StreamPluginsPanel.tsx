@@ -1,6 +1,6 @@
-// Plugin capabilities for Streaming Studio. Native MODUS filters run in the
-// browser; installed OBS / Streamlabs binaries are reported read-only and are
-// never executed or claimed as loaded.
+// MODUS Plugin Manager for MODUS Broadcast Studio. Native MODUS filters run in
+// the browser; installed OBS / Streamlabs binaries are reported read-only and
+// are never executed or claimed as loaded.
 import { useCallback, useEffect, useState } from 'react';
 import { Puzzle, RefreshCw, Check, AlertTriangle, Film, RadioTower, Monitor, FolderOpen } from 'lucide-react';
 import { api } from '../../lib/api';
@@ -96,7 +96,7 @@ export default function StreamPluginsPanel({ canWrite }: { canWrite: boolean }) 
         <Puzzle size={15} />
         <div>
           <strong>Built-in filters run for real. Installed OBS binaries are detected and reported only.</strong>
-          <p>OBS and Streamlabs plugins are native DLL / SO / dylib modules for the OBS process. This browser studio cannot load or execute them, and it does not pretend to. It ships its own native filter pack, Streamlabs-style widgets and real multistreaming.</p>
+          <p>OBS and Streamlabs plugins are native DLL / SO / dylib modules for the OBS process (libobs). MODUS Broadcast Studio runs in the browser and Bun server, so it cannot load or execute them. It ships its own native filter pack, broadcast widgets and real multistreaming. Detected binaries are shown here for information only.</p>
         </div>
       </div>
 
@@ -121,8 +121,8 @@ export default function StreamPluginsPanel({ canWrite }: { canWrite: boolean }) 
         </section>
         <section className="spp-card">
           <h4><SparkleIcon />Streamlabs-style widgets</h4>
-          <div className="spp-chips"><span className="spp-chip">Alert Box</span><span className="spp-chip">Goal Bar</span><span className="spp-chip">Event log</span></div>
-          <p className="spp-note">Local Alert Box and Goal Bar sources draw real animated overlays. Trigger them from the Widgets dock. Platform follow / sub / tip events are not connected to Twitch, YouTube or Streamlabs webhooks.</p>
+          <div className="spp-chips"><span className="spp-chip">Alert Box</span><span className="spp-chip">Goal Bar</span><span className="spp-chip">Countdown</span><span className="spp-chip">Chat Box</span><span className="spp-chip">Event log</span></div>
+          <p className="spp-note">Local Alert Box, Goal Bar, Countdown Timer and Chat Box sources draw real overlays. Trigger test alerts from the Widgets dock or the Streamlabs Mode Creator Dashboard. The Chat Box, its local chat bot and local user blocking work only in this browser. Platform accounts, follow / sub / member / tip events, real chat and moderation APIs are not connected to Twitch, YouTube or Streamlabs. Viewer counts, virtual camera output and stream automation rules are not included.</p>
         </section>
       </div>
 

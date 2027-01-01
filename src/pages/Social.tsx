@@ -644,7 +644,7 @@ export default function Social() {
                   </div>
                 )}
                 <div className="field-hint" style={{ marginTop: 10 }}>
-                  Imported clips go to {activeProjectId ? 'the active project and the asset library' : 'the asset library'} as MP4 assets. You can send them to the Video Editor, Auto Clipper or Converter. Twitch clip downloads use the official Helix clip download endpoint and need the connected account to have channel or editor rights.
+                  Imported clips go to {activeProjectId ? 'the active project and the asset library' : 'the asset library'} as MP4 assets. You can send them to Video Studio Pro, Auto Clipper or Converter. Twitch clip downloads use the official Helix clip download endpoint and need the connected account to have channel or editor rights.
                 </div>
               </div>
             </section>

@@ -28,7 +28,8 @@ import { APP_VERSION } from '../src/lib/changelog';
 import { startSystemMediaWatch, getDeviceMediaStatus, getDeviceNowPlaying } from './system-media';
 import { StreamError, streamWebSocket, handleStreamUpgrade, getStreamStatus, startStreamSession, stopStreamSession } from './stream';
 import { getStreamPluginCatalog, clearStreamPluginCache } from './streamPlugins';
-import { getUpdateStatus, getConfiguredFeedUrl, getPublicBaseUrl, checkForUpdates, setUpdateFeed, startUpdateDownload, armUpdateInstall, discardPendingUpdate, scheduleUpdateCheck } from './updater';
+import { getUpdateStatus, getConfiguredFeedUrl, getPublicBaseUrl, checkForUpdates, setUpdateFeed, setAutoUpdate, startUpdateDownload, armUpdateInstall, discardPendingUpdate, setUpdateRestartGuard, kickAutoUpdateSoon, startAutoUpdater } from './updater';
+import { getAutofixInfo, listBugReports, getBugReport, createBugReport, getBugPatch, recoverBugReports, kickAutofixWorker } from './autofix';
 import { pluginCatalog, installPlugin, uninstallPlugin, togglePlugin, savePluginSettings, setPluginDirs, checkPluginUpdates, pluginSdkBundle, validateManifest as validatePluginManifest } from './videoPlugins';
 import { listMusicProviders, listMusicHistory, updateMusicProvider, testMusicProvider, validateMusicAiInput, assertProviderCanGenerate, resolveStemProvider } from './musicAi';
 import { scanMusicPlugins, getMusicPluginPaths, setMusicPluginPaths, getMusicPluginSdk } from './musicPlugins';
@@ -537,6 +538,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
       ? `Checked for updates: ${status.check.error}`
       : `Checked for updates: current ${status.currentVersion}, latest ${status.check?.latestVersion || 'unknown'}${status.check?.available ? ' (update available)' : ''}.`;
     accessLog(actor, 'update.check', detail, req);
+    if (status.auto.enabled && status.feedConfigured) kickAutoUpdateSoon(300);
     return ok(status);
   }
   if (pathname === '/api/update/feed' && method === 'PUT') {
@@ -550,6 +552,14 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     } catch (e: any) {
       throw new HttpError(400, String(e?.message || e || 'Could not save the update feed URL.'));
     }
+  }
+  if (pathname === '/api/update/auto' && method === 'PUT') {
+    const actor = requireUser(req);
+    requireWriter(actor);
+    const body = await readJson(req);
+    const status = setAutoUpdate(body?.enabled === true);
+    accessLog(actor, 'update.auto', status.auto.enabled ? 'Turned automatic updates on.' : 'Turned automatic updates off.', req);
+    return ok(status);
   }
   if (pathname === '/api/update/download' && method === 'POST') {
     const actor = requireUser(req);
@@ -583,6 +593,42 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     } catch (e: any) {
       throw new HttpError(400, String(e?.message || e || 'Could not discard the downloaded update.'));
     }
+  }
+
+  // ----- Bug reports and automatic fixes (source checkout only) -----
+  if (pathname === '/api/bugs' && method === 'GET') {
+    requireUser(req);
+    return ok({ autofix: getAutofixInfo(), reports: listBugReports(25) });
+  }
+  if (pathname === '/api/bugs' && method === 'POST') {
+    const actor = requireUser(req);
+    requireWriter(actor);
+    const body = await readJson(req);
+    try {
+      const report = createBugReport({ title: body.title, description: body.description }, actor);
+      accessLog(actor, 'bug.report', `Reported bug: ${report.title}`, req);
+      return ok({ report, autofix: getAutofixInfo() });
+    } catch (e: any) {
+      throw new HttpError(400, String(e?.message || e || 'Could not save the bug report.'));
+    }
+  }
+  if (seg[1] === 'bugs' && seg[2] && seg.length === 3 && method === 'GET') {
+    requireUser(req);
+    const report = getBugReport(seg[2]);
+    if (!report) return fail('Bug report not found.', 404);
+    return ok({ report, autofix: getAutofixInfo() });
+  }
+  if (seg[1] === 'bugs' && seg[2] && seg[3] === 'patch' && seg.length === 4 && method === 'GET') {
+    requireUser(req);
+    const patch = getBugPatch(seg[2]);
+    if (!patch) return fail('No patch is available for this bug report yet.', 404);
+    return new Response(patch.content, {
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${patch.filename}"`,
+        'Cache-Control': 'no-store',
+      },
+    });
   }
 
   if (pathname === '/api/health' && method === 'GET') return ok({ ok: true, name: 'MODUS', time: now() });
@@ -634,7 +680,16 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
   // ----- Studio profile -----
   // Local studio mode: there is no sign-in, setup or logout. The client always receives the local profile.
   if (pathname === '/api/auth/status' && method === 'GET') {
-    return ok({ setupRequired: false, user: sanitizeUser(localOwner()), studioName: getSetting('studio_name', 'CVG Network Studios') });
+    const owner = localOwner();
+    const safe = owner ? sanitizeUser(owner) : null;
+    const ownerName = getSetting('owner_name', '').trim();
+    const userOut = safe ? { ...safe, name: ownerName || 'Creator' } : null;
+    return ok({
+      setupRequired: false,
+      user: userOut,
+      studioName: getSetting('studio_name', '').trim() || 'My Studio',
+      personalized: Boolean(getSetting('personalized_at', '').trim()),
+    });
   }
 
   // Every route below uses the local studio profile.
@@ -671,7 +726,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     const force = url.searchParams.get('force') === '1';
     const [system, ai] = await Promise.all([collectSystemInfo(), aiStatus(force)]);
     const storageBytes = (db.query('SELECT COALESCE(SUM(size), 0) AS n FROM assets').get() as any).n;
-    return ok({ system, ai, storageBytes, version: APP_VERSION, studioName: getSetting('studio_name', 'CVG Network Studios') });
+    return ok({ system, ai, storageBytes, version: APP_VERSION, studioName: getSetting('studio_name', '').trim() || 'My Studio' });
   }
   if (pathname === '/api/ai/status' && method === 'GET') {
     return ok(await aiStatus(url.searchParams.get('force') === '1'));
@@ -1011,7 +1066,7 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     }
   }
 
-  // ----- Streaming Studio (live RTMP + recording) -----
+  // ----- MODUS Broadcast Studio (live RTMP + recording) -----
   if (pathname === '/api/stream/status' && method === 'GET') {
     return ok(getStreamStatus());
   }
@@ -1826,11 +1881,16 @@ async function handleApi(req: Request, url: URL): Promise<Response> {
     requireOwner(user);
     const body = await readJson(req);
     const input = body.settings && typeof body.settings === 'object' ? body.settings : {};
-    const allowed = ['studio_name', 'comfyui_url', 'comfyui_checkpoint', 'llm_url', 'llm_model', 'whisper_url', 'whisper_model', 'blender_path', 'default_aspect', 'default_quality', 'export_path'];
+    const allowed = ['studio_name', 'owner_name', 'personalized_at', 'comfyui_url', 'comfyui_checkpoint', 'llm_url', 'llm_model', 'whisper_url', 'whisper_model', 'blender_path', 'default_aspect', 'default_quality', 'export_path'];
     const urlKeys = ['comfyui_url', 'llm_url', 'whisper_url'];
     for (const [k, v] of Object.entries(input)) {
       if (!allowed.includes(k)) continue;
       let val = String(v ?? '').trim().slice(0, k === 'export_path' ? 500 : 300);
+      if (k === 'personalized_at') {
+        if (val) setSetting('personalized_at', now());
+        continue;
+      }
+      if (k === 'owner_name' || k === 'studio_name') val = val.replace(/\s+/g, ' ').slice(0, 60);
       if (urlKeys.includes(k) && val) {
         if (!/^https?:\/\//i.test(val)) throw new HttpError(400, `${k} must start with http:// or https://`);
         try { new URL(val); } catch { throw new HttpError(400, `${k} is not a valid URL.`); }
@@ -1926,7 +1986,7 @@ async function handleRequest(req: Request): Promise<Response> {
       const candidate = resolve(DIST_DIR, rel);
       if (candidate.startsWith(resolve(DIST_DIR)) && existsSync(candidate) && statSync(candidate).isFile()) {
         const ext = extname(candidate).slice(1).toLowerCase();
-        const mimes: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'application/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', ico: 'image/x-icon', woff2: 'font/woff2', json: 'application/json', map: 'application/json' };
+        const mimes: Record<string, string> = { html: 'text/html; charset=utf-8', js: 'application/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', ico: 'image/x-icon', woff2: 'font/woff2', json: 'application/json', map: 'application/json', wasm: 'application/wasm', vrm: 'model/gltf-binary', glb: 'model/gltf-binary', gltf: 'model/gltf+json', vrma: 'application/octet-stream', task: 'application/octet-stream' };
         return new Response(Bun.file(candidate), { headers: { 'Content-Type': mimes[ext] || 'application/octet-stream', 'Cache-Control': ext === 'html' ? 'no-cache' : 'public, max-age=3600' } });
       }
       if (!extname(pathname)) {
@@ -1973,7 +2033,7 @@ const server = Bun.serve({
     // Remote access key check for other devices or forwarded (tunnel) requests.
     const gate = remoteAccessGate(req, url, srv);
     if (gate) return gate;
-    // Streaming Studio ingest uses a WebSocket; Bun upgrades it before the normal API handler.
+    // MODUS Broadcast Studio ingest uses a WebSocket; Bun upgrades it before the normal API handler.
     if (url.pathname === '/api/stream/ingest') {
       const upgrade = handleStreamUpgrade(req, srv, url);
       if (upgrade) return upgrade;
@@ -1995,7 +2055,21 @@ setInterval(() => {
 }, 60000);
 
 startSystemMediaWatch();
-scheduleUpdateCheck();
+recoverBugReports();
+kickAutofixWorker();
+setUpdateRestartGuard(() => {
+  const blockers: string[] = [];
+  const jobs = db.query("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','running')").get() as any;
+  if (Number(jobs?.n || 0) > 0) blockers.push('an active render job');
+  const imports = db.query("SELECT COUNT(*) AS n FROM remote_imports WHERE status IN ('queued','downloading')").get() as any;
+  if (Number(imports?.n || 0) > 0) blockers.push('an active recording import');
+  const runs = db.query("SELECT COUNT(*) AS n FROM workflow_runs WHERE status IN ('queued','running')").get() as any;
+  if (Number(runs?.n || 0) > 0) blockers.push('an active workflow');
+  const stream = getStreamStatus();
+  if (stream.active && !stream.active.endedAt) blockers.push('a live stream or recording');
+  return blockers;
+});
+startAutoUpdater();
 
 console.log(`[MODUS] API + studio server listening on http://${HOST}:${server.port}`);
 console.log(`[MODUS] Local address: ${LOCAL_URL}`);
@@ -2006,6 +2080,6 @@ if (!isLoopbackBind(HOST)) {
   console.log('[MODUS] Remote access key is set; loopback requests on this computer stay keyless.');
 }
 console.log(`[MODUS] Device media detection: ${getDeviceMediaStatus().supported ? 'Windows media sessions (SMTC) enabled' : (getDeviceMediaStatus().error || 'not available')}`);
-console.log(`[MODUS] Streaming Studio: ${getStreamStatus().info.ready ? 'RTMP live encoder ready' : (getStreamStatus().info.error || 'analysis')}`);
+console.log(`[MODUS] MODUS Broadcast Studio: ${getStreamStatus().info.ready ? 'RTMP live encoder ready' : (getStreamStatus().info.error || 'analysis')}`);
 console.log(`[MODUS] Data directory: ${DATA_DIR}`);
 console.log(`[MODUS] FFmpeg: ${Bun.which('ffmpeg') || 'fallback'}`);

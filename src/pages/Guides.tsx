@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { PageHeader, Badge, InfoNote, EmptyState, cx } from '../components/ui';
 import { GUIDES, GUIDE_CATEGORY_ORDER, guideMatches, type Guide } from '../lib/guides';
+import { useAuth } from '../lib/store';
 import '../styles/guides.css';
 
 type BadgeTone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'purple' | 'dark';
@@ -126,6 +127,7 @@ function GuideCard({
 }
 
 export default function Guides() {
+  const { studioName } = useAuth();
   const location = useLocation();
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState('');
@@ -350,7 +352,7 @@ export default function Guides() {
           )}
 
           <div className="gd-foot-note">
-            MODUS manual · CVG Network Studios. {GUIDES.length} guides, {totalSteps} steps. Guides describe features as built; anything that needs an external engine, credential or account says so.
+            MODUS manual · {studioName}. {GUIDES.length} guides, {totalSteps} steps. Guides describe features as built; anything that needs an external engine, credential or account says so.
           </div>
         </div>
       </div>

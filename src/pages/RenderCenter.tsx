@@ -203,11 +203,11 @@ export default function RenderCenter() {
         <EmptyState
           icon={<MonitorPlay size={24} />}
           title={tab === 'active' ? 'No active renders' : tab === 'done' ? 'No completed renders yet' : tab === 'failed' ? 'No failed or cancelled jobs' : 'No jobs yet'}
-          text={tab === 'active' ? 'The queue is empty. Start a render in any studio — image generation, video, editor export, audio, GIF, conversion or a workflow.' : 'Jobs appear here as soon as you run a tool anywhere in MODUS.'}
+          text={tab === 'active' ? 'The queue is empty. Start a render in any studio — image generation, video, audio, GIF, conversion or a workflow.' : 'Jobs appear here as soon as you run a tool anywhere in MODUS.'}
           action={
             <div className="tool-row" style={{ justifyContent: 'center' }}>
               <Link to="/image" className="btn btn-primary btn-sm"><ImageIcon size={14} />Image Studio</Link>
-              <Link to="/editor" className="btn btn-sm"><Film size={14} />Video Editor</Link>
+              <Link to="/video-pro" className="btn btn-sm"><Film size={14} />Video Studio Pro</Link>
               <Link to="/workflows" className="btn btn-sm"><Workflow size={14} />Workflows</Link>
             </div>
           }

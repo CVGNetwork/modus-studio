@@ -96,154 +96,10 @@ export const GUIDES: Guide[] = [
         body: 'All data lives in the data folder inside the project: modus.db (SQLite database), uploads, thumbs, outputs, temp files and backups. Use Settings → Backups & recovery to make a workspace backup before big changes. To reset to an empty studio, stop the server, delete the data folder and start again; this cannot be undone without a backup.',
       },
     ],
-    related: ['long-videos', 'ai-models-setup', 'team-backups-security', 'troubleshooting'],
+    related: ['ai-models-setup', 'team-backups-security', 'troubleshooting'],
   },
 
   // ------------------------------------------------------------------ VIDEO & AI EDITING
-  {
-    id: 'long-videos',
-    title: 'Long videos: upload and edit recordings over 25 minutes',
-    category: 'Video & AI editing',
-    summary: 'Recordings of 1–3 hours and up to 25 GB upload in resumable chunks, or import them from YouTube and Twitch. Learn how to upload, scan, edit and plan render time.',
-    readMinutes: 6,
-    steps: [
-      {
-        title: 'Understand the new limit: file size, not duration',
-        body: 'The old web uploader stopped at 750 MB, which many 25-minute 1080p recordings already exceed. Uploads now go to disk in 32 MB chunks with resume support, and MODUS never holds the whole video in memory. Duration is not capped. The file size ceiling is set by MODUS_MAX_UPLOAD_GB, 25 GB by default, plus free disk space. A 1–3 hour 1080p stream recording of 4–20 GB works. MODUS checks free disk space before an upload starts.',
-        tip: 'The uploader shows the real percent uploaded and retries a failed chunk. Keep the browser tab open until it reaches 100 percent; closing the tab cancels the upload.',
-      },
-      {
-        title: 'Check disk space before a very large upload',
-        body: 'Every source file is copied into the library, and renders create new outputs. Leave room for the source, any exports and temporary scratch files. The data folder lives in the project directory by default, or wherever MODUS_DATA_DIR points. Check free space in Dashboard or in the operating system before a multi-gigabyte session.',
-      },
-      {
-        title: 'Upload the recording',
-        body: 'Open Asset Library and press Upload files, or use the Upload button inside any studio picker. Set Upload into to the project you want, then select one or several files. Each file is sent in 32 MB chunks and reports progress as “Uploading N/M · percent”. MP4, WebM, MOV and MKV all work as video sources. A 25 GB file takes a while on a slow disk; MODUS resumes from the last saved chunk if a chunk fails.',
-        tip: 'If the server answers “payload too large”, raise MODUS_MAX_UPLOAD_GB in .env, restart the server and upload again.',
-      },
-      {
-        title: 'Or import the recording from YouTube or Twitch',
-        body: 'Open Social Publisher and go to Import stream recordings. Connect YouTube or Twitch in Platform connections first. The panel lists YouTube uploads and past live streams with the official YouTube Data API, and Twitch past broadcasts with the official Twitch Helix API. Press Import on a recording, or paste a direct link. YouTube and Twitch have no official download endpoint for recordings, so MODUS downloads the file with the optional open-source yt-dlp tool on this PC. Install yt-dlp once: download the single-file build from github.com/yt-dlp/yt-dlp/releases and put it in the data/tools folder, then press Refresh status. Use this only for recordings you own or have permission to save. For private or age-restricted YouTube videos, set YTDLP_COOKIES_FROM_BROWSER=chrome (or edge / firefox) in .env and restart MODUS.',
-        tip: 'Imported recordings are saved at up to 1080p. Follow progress, speed and time left under Recording imports; you can cancel at any time. Twitch past broadcasts expire after the channel retention period, and subscriber-only VODs cannot be downloaded: use the Download option in the Twitch Video Producer dashboard and upload the file here instead.',
-      },
-      {
-        title: 'Scan a long recording in Auto Clipper',
-        body: 'Open Auto Clipper, choose the video and pick a profile. Videos of 25 minutes or more show a Long recording badge. The scan samples the file locally: per-second loudness, speech and silence levels, and a reduced-resolution scene-change pass, so multi-hour streams finish in a reasonable time. A timer shows elapsed seconds while it runs. Keep the tab open; the scan can take a minute or several on very long files.',
-      },
-      {
-        title: 'Let AI Edit rough-cut the recording',
-        body: 'Open Video Editor, go to the AI Edit tab and choose the long video as SOURCE VIDEO. Press Analyze source, then use a quick action: Remove silences cuts out quiet gaps, Cut by scene splits at detected scene changes, Cut to beat cuts to a music track’s beat grid, or Short highlight picks strong moments into a short vertical clip. Review the plan and press Apply to timeline. Undo (Ctrl+Z) restores the old timeline.',
-        tip: 'AI Edit replaces the V1 base track only. Existing V2 overlays, audio and titles stay, unless the plan adds its own.',
-      },
-      {
-        title: 'Edit the long video on the timeline',
-        body: 'Add the recording to V1 from the media bin, or start from the AI Edit result. Drag clip edges to trim, drag clips to move (0.1 second snap), click the ruler to seek and use Split at the playhead to cut at a precise point. Add music on A1/A2, overlays on V2 and titles on T1. Timeline drafts autosave locally and to the linked project.',
-      },
-      {
-        title: 'Plan for render time',
-        body: 'Export runs locally in the job queue and re-encodes the video. A long timeline or a 1080p/60 fps project can take several minutes to much longer. MP4 and MOV use H.264 and are fastest. WebM (VP9) is slower on CPU. Watch real progress in the export panel or Render Center, keep the tab and the server running, and do not start several heavy renders at once.',
-      },
-      {
-        title: 'Make a smaller working copy if you need speed',
-        body: 'If a multi-hour source is too slow to export, use Converter to make a smaller working copy (the video compression preset uses MP4, CRF 28 and caps width at 1280 px). Edit that copy and keep the original as the archive master. MODUS does not automatically swap proxies, so you choose the file you add to the timeline.',
-        tip: 'If the server restarts while a job is running, the job is re-queued on the next start. Jobs that were only queued keep their place.',
-      },
-    ],
-    related: ['ai-edit', 'auto-clipper', 'video-editor', 'platforms', 'troubleshooting'],
-  },
-  {
-    id: 'ai-edit',
-    title: 'AI Edit: automatic cuts, grades and captions in Video Editor',
-    category: 'Video & AI editing',
-    summary: 'Use the AI Edit tab to analyze footage, plan an edit from a description or quick action, and apply the result to the timeline.',
-    readMinutes: 7,
-    steps: [
-      {
-        title: 'Know what AI Edit really does',
-        body: 'AI Edit runs local FFmpeg signal analysis on your source video: speech and silence segments, scene cuts, loudness and beat markers. The built-in planner turns those measurements into timeline edits. If you configure a local LLM in Settings, the model reads your written request and picks plan parameters such as goal, aspect, target length, grade and title text; every cut is still computed locally. There is no vision model that understands objects or game events.',
-        tip: 'Nothing is sent to an external AI service by the built-in planner. An optional LLM receives only your request text and a short numeric analysis summary.',
-      },
-      {
-        title: 'Open the AI Edit tab and choose a source',
-        body: 'Open Video Editor and click AI Edit in the right sidebar (tabs: Inspector, AI Edit, Export). Pick the video in the SOURCE VIDEO list. It defaults to the selected V1 clip from that source, the first V1 video clip, or the first video in the library. Long recordings are supported.',
-      },
-      {
-        title: 'Analyze the source',
-        body: 'Press Analyze source. An elapsed timer runs while MODUS decodes a low-resolution sample pass. When it finishes you see LENGTH, SPEECH, SILENCE, SCENE CUTS, BEATS and TEMPO, plus the strongest scene cuts with a score bar. The analysis is cached for the asset; press Re-analyze source to refresh it after replacing the file.',
-        tip: 'On multi-hour files the analysis can take a few minutes. Keep the tab open while it works.',
-      },
-      {
-        title: 'Use a quick action',
-        body: 'Remove silences builds a V1 edit from the non-silent parts with small padding. Cut by scene splits the source into shots at scene changes and adds fade transitions. Cut to beat uses the music selected under BEAT-SYNC MUSIC: it cuts the source into sequential clips aligned to the track’s beat grid and adds the music on A1 (choose a track with clear drums; a clear beat grid is required). Short highlight picks the strongest loudness, speech and scene moments to reach your SHORT-FORM TARGET LENGTH (15–180 seconds), applies a vivid grade and switches the export aspect to the selected 9:16, 16:9 or 1:1 size. Cinematic grade applies a film-style color look to V1 and V2.',
-      },
-      {
-        title: 'Or describe the edit',
-        body: 'Type a request into DESCRIBE THE EDIT, for example “Make a 45s vertical highlight, remove silences, cinematic look, add captions” or “Cut this stream to the beat of my intro track”, then press Plan edit from description. Without an LLM, built-in rules read keywords for goal, target length, aspect and grade. With a local LLM configured in Settings, the model reads the full request and chooses those parameters. A clear “no clear beat grid” note appears when the music cannot be synced.',
-      },
-      {
-        title: 'Review the plan before it touches your timeline',
-        body: 'The Proposed edit card shows the engine badge (BUILT-IN PLANNER or LLM + LOCAL ANALYSIS), a summary, the list of operations and any notes. Nothing changes until you press Apply to timeline. Discard closes the plan. Notes are honest blockers or hints, for example missing music for a beat cut or a missing Whisper server for captions.',
-      },
-      {
-        title: 'Apply, then fine-tune and undo',
-        body: 'Apply to timeline replaces all V1 clips with the planned clips, adds music on A1 when planned, adds title cues, applies the grade to video clips and changes the export resolution for the chosen aspect. V2 overlays, A1/A2 audio and existing titles are kept. The whole apply is one undo step: press Ctrl+Z or use Undo in the toolbar. Then polish trims, volume and titles in Inspector and export from the Export tab.',
-      },
-      {
-        title: 'Add automatic captions with Whisper',
-        body: 'Press Transcribe + add captions (Whisper). MODUS sends the source audio only to the Whisper-compatible server set in Settings → Connectors and turns the returned cues into title clips. Cues are aligned to V1 clips from the same source, taking in-points and speed into account. Without a Whisper server you get a clear error; in that case use Caption Studio with an imported SRT/VTT file instead.',
-        tip: 'For exact caption styling, karaoke highlights and burned-in captions with full control, use Caption Studio. The AI Edit button is a fast rough caption pass.',
-      },
-    ],
-    related: ['long-videos', 'video-editor', 'captions', 'ai-models-setup'],
-  },
-  {
-    id: 'video-editor',
-    title: 'Video Editor: timeline tracks, trims, overlays, titles and export',
-    category: 'Video & AI editing',
-    summary: 'The multitrack editor: V1 base, V2 overlay, T1 titles, A1/A2 audio, color, speed, reverse, shortcuts and real FFmpeg export.',
-    readMinutes: 7,
-    steps: [
-      {
-        title: 'Learn the layout',
-        body: 'The media bin sits on the left with library assets and an Upload button. The preview shows the current frame, and the timeline fills the bottom: V1 for the base video or images, V2 for overlays and picture-in-picture, T1 for titles and A1/A2 for audio. The right sidebar has three tabs: Inspector (selected clip or title), AI Edit (automatic planning) and Export.',
-      },
-      {
-        title: 'Add media to a track',
-        body: 'In the media bin, press + V1 or + V2 for a video or image, and + A1 or + A2 for audio. New clips are added to the end of that track (drag them on the timeline to move them). Video and images go to V1 (base) or V2 (overlay); audio goes to A1/A2. Images can hold any duration. Video and audio clips start with their full source length and keep a source duration so you can trim or extend later without guessing.',
-      },
-      {
-        title: 'Move, trim and split clips',
-        body: 'Click the ruler to move the playhead. Drag a clip to move it with 0.1 second snapping. Drag either edge to trim the start or end. Select a clip and press Scissors / Split to cut it at the playhead. Duplicate makes a copy, Delete removes the selection. All edits are recorded in history: up to 80 steps with Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z).',
-        tip: 'Autosave writes a local draft and stores the timeline in the linked project. The header shows the save status.',
-      },
-      {
-        title: 'Shape clips in Inspector',
-        body: 'Select a clip to change its start, duration, in-point, speed (0.25× to 4×, with speed preset chips), volume (0–200 percent, with volume presets and mute) and Reverse playback for video. TRANSITION offers 10 real transitions: Hard cut, Fade, Cross dissolve, Wipe left/right, Slide left/right/up, Zoom in and Circle open. On V1 a transition blends with the previous clip at the cut point (or opens from black at the start). COLOR LOOK applies a quick filter (Cinematic, Warm, Cool, Noir, Vivid, Teal & Orange, Vintage, VHS, Dream); looks and transitions are rendered by FFmpeg in the export, and the player shows a close preview. Custom color sliders set brightness, contrast and saturation after the look. Image clips take any duration but have no speed or volume.',
-      },
-      {
-        title: 'Use V2 overlays and chroma key',
-        body: 'Clips on V2 draw over V1 during their time range. Set OVERLAY SCALE (10–100 percent), optional X/Y position (percent of frame; leave empty for automatic bottom-right picture-in-picture when scale is under 100 percent) and OPACITY. Turn on Chroma key green screen to remove #00ff00. A full-frame cutaway is scale 100 percent with empty X/Y. The browser preview does not show chroma keying; check the exported file.',
-      },
-      {
-        title: 'Add titles',
-        body: 'Press Title templates in the timeline toolbar to add a styled title at the playhead (Intro title, Lower third, Caption bar, Quote card, End card, Bold impact), or press Add title / Add title at playhead. Select the title to edit its text, start and end times, font size, color, position (top, center, bottom) and Boxed caption background, or apply a quick style template. Exported titles use FFmpeg’s subtitle renderer with bold Arial Black, a dark outline and shadow; each title cue renders with its own size, color, position and boxed background.',
-      },
-      {
-        title: 'Mix audio',
-        body: 'Add music, voice or SFX to A1/A2 and set volume per clip. Audio from V1 video clips plays too when their volume is above zero. At export, MODUS trims each audio clip, applies speed changes, mixes all active tracks and limits the final mix to prevent clipping. Use Duck music to 30% to lower A1/A2 music where a video clip with sound overlaps on V1/V2 (or on the selected audio clip); the lowered volumes are saved on the clips and mixed in the export. Use Audio Editor or Caption Studio beforehand for noise cleanup, normalization, fades or SFX.',
-      },
-      {
-        title: 'Export the timeline',
-        body: 'Open the Export tab. Choose a resolution preset (720p, 1080p, 9:16 vertical, 1:1 square or 480p), format (MP4 H.264/AAC, WebM VP9/Opus or MOV H.264), frame rate (24, 30 or 60), CRF quality (lower is better and larger) and an export name. Press Export video. The job renders locally: each V1 clip becomes a segment, V2 overlays are composited, titles are burned, audio is mixed and the final encode is saved as a library asset with a download link.',
-        tip: 'Keep the browser tab and server running while exporting. Check Render Center for the same job if you close the panel. WebM takes longer on CPU.',
-      },
-      {
-        title: 'Shortcuts and limits',
-        body: 'Space plays and pauses. Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes. Ctrl+D duplicates the selected clip, Ctrl+C/Ctrl+V copies and pastes a clip at the playhead, Shift+Delete ripple deletes (closes the gap), S splits and Delete removes. Open Shortcuts in the timeline toolbar for the full list. Export needs at least one clip on V1; title-only timelines cannot export video. Preview audio uses the browser, so the first click starts sound. Looks, transitions, cross dissolves, chroma key and titles are approximated in the preview; exports render them exactly with FFmpeg.',
-      },
-    ],
-    related: ['ai-edit', 'long-videos', 'captions', 'music-video'],
-  },
   {
     id: 'auto-clipper',
     title: 'Auto Clipper: find and export highlight clips from long footage',
@@ -291,76 +147,13 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Send clips forward',
-        body: 'Open Social Publisher to attach a title, description, hashtags and a connected platform to an exported clip. Open Video Editor to combine clips, add music, overlays or titles. Keep the original recording in the library; every export is a new versioned asset.',
+        body: 'Open Social Publisher to attach a title, description, hashtags and a connected platform to an exported clip. Open Video Studio Pro to combine clips, add music, overlays or titles. Keep the original recording in the library; every export is a new versioned asset.',
       },
     ],
-    related: ['long-videos', 'platforms', 'ai-edit', 'video-editor'],
+    related: ['platforms', 'captions', 'music-video'],
   },
 
   // ------------------------------------------------------------------ MUSIC & AUDIO
-  {
-    id: 'music-studio',
-    title: 'Music Studio: step sequencer, Beat Factory, Sample Pool, Song Maker, Synth Lab, mixer and master rack',
-    category: 'Music & audio',
-    summary: 'Build original songs in the browser DAW, generate beats in Beat Factory with samples from your own Sample Pool, generate full songs from a prompt in Song Maker, and design your own sounds in Synth Lab: creation levels, patterns, composer, feel controls, arrangement repeats, per-track FX, master rack, song files and exports.',
-    readMinutes: 8,
-    steps: [
-      {
-        title: 'Start from a preset or compose',
-        body: 'Music Studio is a browser DAW. Nine tracks are available: kick, snare, clap, closed hat, open hat, sampler, bass, lead and pad. Pick a song preset for an instant starting point, or use the Algorithmic composer: type a description, enable style hints, choose genre, mood, key, scale, pattern length (16, 32 or 64 steps) and a seed, then press Compose patterns A + B. The same seed and settings always write the same patterns. Composing replaces patterns A and B but keeps your arrangement and mixer.',
-        tip: 'The composer writes original music from rules and chance. It is not a neural model. Neural generators such as MusicGen or ACE-Step and stem separation (Demucs) need separate runtimes that are not bundled.',
-      },
-      {
-        title: 'Generate a full song in Song Maker and shape sounds in Synth Lab',
-        body: 'Music Studio has five workspaces at the top: Patterns (the step sequencer and mixer), Beat Factory, Song Maker, Synth Lab and Sample Pool. Song Maker is a Suno-style local song builder: type a song description, choose genre, mood, key, scale, tempo and target length (30 s, 1 min, 2 min or 3 min), then pick Instrumental or Vocal melody + lyrics. Press Write lyrics to write an original lyric sheet from your prompt (or type your own), then press Generate song. MODUS builds named sections (Intro, Verse 1, Pre-Chorus, Chorus, Verse 2, Bridge, Outro) with chord progressions, four patterns (A verse, B pre-chorus, C chorus, D bridge/intro/outro) and a structure timeline. Press Play to preview, Open in Patterns to edit every note, or Render WAV / MP3 / FLAC / OGG to the library. Song Maker writes music and lyrics locally with rules and chance: it is not a neural model and does not produce realistic sung vocals; in Vocal mode the lead synth plays the vocal melody line and the lyrics follow the sections. Synth Lab is an advanced Web Audio synthesizer: 3 oscillators plus sub and noise, resonant filter with envelope and keytrack, amp and filter ADSR, LFO, drive, unison, glide, arpeggiator, 12 presets and saved patches. Play the 25-key piano with the mouse or computer keys, use the 16-step loop sequencer, then Render loop to library as WAV, Download WAV or Send to sampler.',
-      },
-      {
-        title: 'Build beats in Beat Factory and fill the Sample Pool',
-        body: 'The Creation level bar at the top sets how much of the studio you see. Easy keeps only the controls you need for a first song, Advanced adds the mixer, FX, master rack, song files, stems, sample kit and pool management, and Expert adds the Beat Factory Start/Length sample trims and the Synth Lab expert controls. The level is saved in this browser and does not change your song or renders. Sample Pool is the dedicated home for your samples: upload several audio files at once (they are saved to the library as audio assets tagged sample-pool with a category), add audio from your library, choose a category (Kick, Snare, Clap, Hi-Hat, Open Hat, Percussion, 808, Bass, Melody, Vocal, FX, Loop or Other), audition, rename, change category or remove samples. Beat Factory writes a complete beat from rules and chance: pick one of 10 styles, a loop length of 1, 2, 4 or 8 bars, complexity (Simple, Standard, Busy), key, scale, mood, BPM and seed, choose Bass line, Chords, Melody and Fills, then press Generate beat. MODUS loads the patterns and arrangement into the DAW: press Play loop to hear it, Open in Patterns to edit it, or Render loop to library to keep a WAV, MP3, FLAC or OGG file. The same seed and settings always write the same beat.',
-        tip: 'Beat Factory and Song Maker use local rules and chance, not a neural model. They do not generate vocals.',
-      },
-      {
-        title: 'Use pool samples in the Beat Factory drum kit',
-        body: 'In Beat Factory, the Drum kit & sample options panel assigns a sound to each drum slot: Kick, Snare, Clap, Hi-Hat, Open Hat and Chop/Sampler. Choose Synth for the built-in voice or pick any sample from your Sample Pool. Press Audition to hear the slot. At Advanced and Expert level, Tune (±12 semitones) and Level (0–150%) shape each sample, and at Expert level you can also trim the Start (0–90%) and Length of the slice. The kit is saved in this browser and is used in live playback and in renders; if a chosen sample is missing, the built-in synth voice plays instead and a note tells you. The Patterns Sampler also has a From Sample Pool quick list beside the Sample Pool button.',
-      },
-      {
-        title: 'Edit the step sequencer',
-        body: 'Use the pattern tabs (A, B, C and D) to switch patterns. Drum cells cycle off → normal → accent. Bass and lead lanes show note names from the selected key and scale; click a step to add or remove a note. The Pad row cycles chord degrees I to VII. Changes apply live while playing. Use the copy and paste pattern buttons, undo/redo, and change key or scale at any time.',
-      },
-      {
-        title: 'Add a sampler sound',
-        body: 'In the Sampler panel press Choose sampler sound and pick any audio asset from your library. MODUS decodes it in the browser and shows LOADED. Sampler cells stay off until a sample loads. Use Sample pitch (±12 semitones) to tune the slice. The quick list above the picker loads any Sample Pool sample with one click. The sample stays on this computer and is not stored inside exported song JSON files; only the pitch is saved.',
-      },
-      {
-        title: 'Shape feel: swing and humanize',
-        body: 'Set the tempo from 40 to 220 BPM. Swing (0–60 percent) delays odd-numbered steps for a shuffled groove. Humanize (0–100 percent) adds a small deterministic timing variation to notes. Both controls apply identically in live playback and in the offline render, so the exported WAV matches what you hear.',
-      },
-      {
-        title: 'Arrange the song',
-        body: 'The Arrangement panel chains blocks of pattern A, B, C or D. Add up to 16 blocks with the Add pattern buttons. Click the repeat badge on a block to cycle 1 → 2 → 3 → 4 → 6 → 8 plays. Total length is capped at 128 bars; the panel shows bars, blocks and estimated time. Clear removes all blocks.',
-      },
-      {
-        title: 'Mix the tracks and use the master rack',
-        body: 'The Mixer has a strip for each of the 9 tracks: mute (M), solo (S), volume, pan, reverb send, delay send and a filter (low-pass/high-pass with cutoff). The Master rack adds master gain, a low shelf (140 Hz), a high shelf (5.5 kHz), compressor threshold and ratio, and an output limiter (−2 dB ceiling). Changes apply live during playback. Reset track FX restores the defaults. All mixer and master settings feed both playback and the offline render.',
-      },
-      {
-        title: 'Save and load songs',
-        body: 'Save slot stores the current song in this browser (name, Load, delete). Export file writes a .modus-song.json file, and Import file loads one back. Save to library stores the song JSON as a library asset so it follows your backups and works on other machines; Load from library reopens it. Song files keep patterns, arrangement repeats, tempo, swing, humanize, mixer settings and the master rack. Browser slots and sampler audio stay on this computer.',
-        tip: 'Clearing browser site data removes browser slots. Use Save to library or Export file for anything you want to keep.',
-      },
-      {
-        title: 'Render and export',
-        body: 'Pick the Library format: WAV renders in the browser at 16-bit, 44.1 kHz stereo with your master rack. MP3, FLAC and OGG first render the WAV master in the browser, then MODUS encodes a loudness-normalized copy (−14 LUFS) with FFmpeg on this computer. Press Render WAV to library, or Render MP3/FLAC/OGG to library for the mastered copy, to save the result; Download WAV gives a direct file. Finished tracks appear in the Rendered music panel with Open in Audio Editor and Download buttons. Render stems creates one WAV per active track (stems are WAV only). Download MIDI writes a 5-track Standard MIDI file from the expanded arrangement with straight timing.',
-        tip: 'Long arrangements take a little longer to render. Rendering happens locally in the browser; nothing is sent to an external service.',
-      },
-      {
-        title: 'Read what is playing in the Now Playing bar and local API',
-        body: 'The Now Playing bar sits under the top bar on every page. While music plays it shows NOW PLAYING — the track title — FROM where it plays — WHAT it is, for example "Trap beat — from Music Studio · Beat Factory — Generated beat · 140 BPM", with the playing time and a Stop button that stops that player. It follows Music Studio (Patterns arrangement, Beat Factory loop, Song Maker song, Synth Lab loop and the Rendered music player), Audio Editor files and results, Asset Library audio previews, Music Video Studio song preview and Caption Studio audio. On Windows 10 and 11 it also detects music playing in other apps on this PC through Windows media controls (SMTC): Spotify, YouTube and web players in Edge, Chrome, Firefox or other browsers, VLC, Media Player and other apps that publish a media session. Those entries show the app as FROM, Browser media or App media as WHAT, plus artist and album when the app gives them, a red device chip and no Stop button. MODUS playback keeps priority; when a MODUS player stops, the bar shows the device track that is still playing. Apps must publish a media session to Windows; silent apps and apps without media controls cannot be detected. When nothing plays it reads "Now Playing — Nothing playing". Local tools can read the local API: GET /api/now-playing returns nowPlaying (the MODUS studio track or the active device track), studio, device, deviceSupported and deviceError. The studio sends playback changes to POST /api/now-playing, and DELETE /api/now-playing clears it. The state is kept in memory only and is not written to the database.',
-        tip: 'The Now Playing bar follows real playback. If you pause or stop a studio player, the bar goes back to any music still playing in another app. Device detection works on Windows only and needs an app that publishes a Windows media session.',
-      },
-    ],
-    related: ['audio-editor', 'music-video', 'captions', 'ai-models-setup'],
-  },
   {
     id: 'audio-editor',
     title: 'Audio Editor: cleanup, single effects, FX Rack chains, SFX and recording',
@@ -403,7 +196,7 @@ export const GUIDES: Guide[] = [
         body: 'Every result appears in the result card with a preview, download link and details, and joins the library list. WAV, MP3, FLAC and OGG are supported at 44.1 kHz. Vocal remove (karaoke) cancels center-panned vocals with a channel trick; it is not stem separation and works best on stereo studio mixes. Demucs and other separation models are not bundled. Long files take longer to process; watch the job progress.',
       },
     ],
-    related: ['music-studio', 'captions', 'music-video', 'troubleshooting'],
+    related: ['captions', 'music-video', 'troubleshooting'],
   },
   {
     id: 'captions',
@@ -440,11 +233,10 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Burn captions into a video',
-        body: 'Select a video asset, choose your style and press Burn captions into MP4. MODUS renders a new MP4 (H.264 + AAC) with FFmpeg libass, shows cue count and output size, and saves the captioned video to the library with a Download button, an Open Video Editor shortcut and a Render Center link. Audio assets cannot show burned-in text; export SRT/VTT for those instead.',
-        tip: 'You can also get a quick caption pass in Video Editor → AI Edit → Transcribe + add captions (Whisper), which adds editable title clips to the timeline.',
+        body: 'Select a video asset, choose your style and press Burn captions into MP4. MODUS renders a new MP4 (H.264 + AAC) with FFmpeg libass, shows cue count and output size, and saves the captioned video to the library with a Download button, an Open Video Studio Pro shortcut and a Render Center link. Audio assets cannot show burned-in text; export SRT/VTT for those instead.',
       },
     ],
-    related: ['music-video', 'video-editor', 'ai-edit', 'ai-models-setup'],
+    related: ['music-video', 'audio-editor', 'ai-models-setup'],
   },
   {
     id: 'music-video',
@@ -486,10 +278,10 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Finish and publish',
-        body: 'Open the finished file from the result card or library, or send it onward: open Social Publisher to prepare a post for connected platforms, use Caption Studio to add subtitles, or put the video on the Video Editor timeline for extra overlays, titles and trims.',
+        body: 'Open the finished file from the result card or library, or send it onward: open Social Publisher to prepare a post for connected platforms, use Caption Studio to add subtitles, or put the video on the Video Studio Pro timeline for extra overlays, titles and trims.',
       },
     ],
-    related: ['music-studio', 'captions', 'platforms', 'video-editor'],
+    related: ['captions', 'platforms', 'audio-editor'],
   },
 
   // ------------------------------------------------------------------ IMAGES & DESIGN
@@ -573,27 +365,37 @@ export const GUIDES: Guide[] = [
         body: 'GIF Studio turns a video range into a palette-optimized GIF with controls for fps, width, start, duration, speed, loop count, reverse and boomerang. Converter handles batch conversion between video (MP4, WebM, MOV, GIF), audio (MP3, WAV, FLAC, OGG, M4A, AAC, OPUS), image (PNG, JPG, WebP, AVIF), subtitles (SRT, VTT) and video-to-audio extraction, with compression settings and presets. Both save results to the library.',
       },
     ],
-    related: ['long-videos', 'ai-models-setup', 'image-design-photo', 'music-studio'],
+    related: ['ai-models-setup', 'image-design-photo', 'quick-start'],
   },
   {
     id: 'streaming-studio',
-    title: 'Streaming Studio: OBS-style scenes, filters, Studio Mode, widgets, multistream and recording',
+    title: 'MODUS Broadcast Studio: OBS Studio Mode, Streamlabs Mode, scenes, filters, widgets, multistream and recording',
     category: 'Video & AI editing',
-    summary: 'Build scenes, arrange sources on the program canvas, add real video and audio filters, mix audio, use Studio Mode and Multiview, trigger Alert and Goal widgets, and go live to up to six RTMP targets at once or record to the Asset Library.',
-    readMinutes: 10,
+    summary: 'Switch between two full interface modes: OBS Studio Mode (menu bar, preview on top, docked Scenes / Sources / Audio Mixer / Controls, status bar) and Streamlabs Mode (icon sidebar, top toolbar, mini feed and Creator Dashboard with chat, alerts, goals and health). Both modes use the same scenes, sources, mixer, destinations and stream keys. Build scenes from templates, import OBS scene collections, add real video and audio filters, use Studio Mode and Multiview, trigger local Alert, Goal, Countdown and Chat Box widgets, and go live to up to six RTMP targets or record to the Asset Library.',
+    readMinutes: 12,
     steps: [
       {
-        title: 'Open Streaming Studio',
-        body: 'Open the top command deck, choose Produce and then Streaming Studio (or go to /streaming). The page has an OBS-style menu bar (File, View, Profile, Tools, Help) and three columns: Scenes, Sources and Filters on the left; Studio Mode preview and the 16:9 program canvas in the center; Controls, Source properties, Multistream, Widgets, Stats, Audio mixer and Output settings on the right. Only one stream or recording runs at a time. The studio stays alive when you switch to another MODUS tab, so a live stream or recording keeps going until you press Stop, but closing or reloading the browser tab ends the session.',
-        tip: 'This is an original studio with an OBS- and Streamlabs-style workflow, not a copy of their code or binary plugins. Stream keys stay in this browser. Platform chat and real platform alert webhooks are not connected.',
+        title: 'Open MODUS Broadcast Studio',
+        body: 'Open the top command deck, choose Produce and then MODUS Broadcast Studio (or go to /broadcast; /streaming opens the same studio). The studio opens in your last interface mode. OBS Studio Mode has a top menu bar (File, Edit, View, Docks, Profile, Scene Collection, Tools, Help), the preview canvas on top, docked panels below (Scenes, Sources, Audio Mixer, Controls, then Source Properties, Filters, Widgets, Stats, Multistream, Output and Recent sessions) and a status bar with CPU load, FPS, dropped frames, bitrate, duration and connection. Streamlabs Mode has a left icon rail, a top toolbar with account, notifications, mode selector and stream controls, a central preview, a Mini Feed, compact Scenes / Sources / Mixer docks and a Creator Dashboard sidebar with Dashboard, Activity, Alerts, Chat and Health tabs. Only one stream or recording runs at a time. The studio stays alive when you switch to another MODUS tab, so a live stream or recording keeps going until you press End stream / Stop, but closing or reloading the browser tab ends the session.',
+        tip: 'This is an original MODUS studio with OBS- and Streamlabs-style layouts, not a copy of their code, logos or binary plugins. Stream keys stay in this browser. Platform accounts, platform chat and real platform alert webhooks are not connected.',
+      },
+      {
+        title: 'Switch interface modes and arrange the workspace',
+        body: 'Use the OBS Studio Mode / Streamlabs Mode selector in the studio toolbar (View menu in OBS mode, top toolbar and icon rail in Streamlabs mode), or open Settings → Interface. The default shortcut is Shift + I; change it in Settings by pressing Ctrl, Alt, Shift or Meta with a key, or a function key F1–F12. Switching saves the current workspace layout, loads the other mode layout, keeps the same scenes, sources, filters, mixer channels, transitions, destinations, recording settings, profiles and hotkeys, and does not stop a live or recording session. Studio Mode (Preview / Program side by side in OBS Studio Mode) turns off in Streamlabs Mode and comes back when you return to OBS Studio Mode in the same session. Open Settings → Workspace & docks, or Docks in the OBS menu bar, to show or hide panels, float or dock a panel, reorder docks, collapse the Streamlabs icon rail or creator sidebar, collapse extra OBS docks and change preview size, dock height and sidebar width. Drag the splitters in the studio to resize too. A floating panel has a title bar you can drag and a Dock button; resize it from the bottom-right corner. Settings → Saved layouts saves named layouts per mode, applies them, resets a mode to default, exports all layouts to a MODUS workspace JSON file and imports them. Workspace files never include scenes, stream keys or mixer data, and importing does not change them.',
+        tip: 'The selector is remembered when the app opens again. Layouts for OBS Studio Mode and Streamlabs Mode are stored separately in this browser. A feature from one layout, such as filters, output settings or stream automation notes, stays available from Settings, the dock list or the advanced tools card in the creator dashboard.',
       },
       {
         title: 'Create and switch scenes',
         body: 'A new setup starts with two scenes, Main (with an Alert Box and a title) and Starting Soon. Press the + button in Scenes to create another, edit the scene name under the list, or use Duplicate and Delete. Every scene has its own sources. Normally a scene click switches the Program with the selected transition (Cut, Fade, Wipe or Slide; duration from 0.1 to 2 seconds). With Studio Mode on, a scene click loads Preview instead: edit it, check the Preview canvas, then press Transition → Program (hotkey P). Red PROGRAM and amber PREVIEW badges show the role of each scene.',
       },
       {
+        title: 'Use a scene template or import OBS',
+        body: 'Open File → New from template to load one of 14 ready layouts: Gaming, Just Chatting, Starting Soon, Be Right Back, Intermission, Ending, Podcast, Interviews, Tutorials, Screen Recording, Music Production, VTubing, Presentations or Custom Productions. Templates replace the current scenes and keep your destinations, mixer and output settings. Open File → Import OBS / MODUS scene collection to load an OBS Studio or Streamlabs Desktop scene collection JSON. MODUS shows a review first: scenes and sources found, imported filters, unsupported plugin sources (such as browser, NDI or network video) and setup warnings. Apply import replaces the scenes only. The original OBS or Streamlabs files are never changed. Capture slots must be started again and OBS image or video file paths must be relinked from the Asset Library.',
+        tip: 'OBS scene collections and profile files are different. MODUS imports scene collections with sources, transforms, text, colors, capture slots and supported audio / chroma filters. It does not copy OBS browser sources, third-party plugin sources or Streamlabs cloud widgets.',
+      },
+      {
         title: 'Add sources',
-        body: 'Select a scene and press Add source. Screen / window opens the browser share picker: tick Share system audio to capture desktop sound too, and use a full screen or a single window. Webcam asks for camera permission. Image picks an image or animated GIF from the Asset Library. Video file picks a library video; it loops in the scene and can send its own audio to the mixer. Text adds a styled text overlay. Color source adds a solid OBS-style color layer. Alert Box and Goal Bar add native Streamlabs-style widgets. Screen and webcam captures need a click each session because browsers do not allow automatic capture; a screen share can be stopped from the browser share bar and started again from the source status in Source properties.',
+        body: 'Select a scene and press Add source. Screen / window opens the browser share picker: tick Share system audio to capture desktop sound too, and use a full screen or a single window. Webcam asks for camera permission. Image picks an image or animated GIF from the Asset Library. Video file picks a library video; it loops in the scene and can send its own audio to the mixer. Text adds a styled text overlay. Color source adds a solid OBS-style color layer. Alert Box, Goal Bar, Countdown Timer and Chat Box add native broadcast widgets. Chat Box is a local chat overlay: Streamlabs Mode → Creator → Chat sends local messages, adds bot replies to !hello / !goal / !commands, deletes messages, clears the chat and blocks users locally. Screen and webcam captures need a click each session because browsers do not allow automatic capture; a screen share can be stopped from the browser share bar and started again from the source status in Source properties.',
       },
       {
         title: 'Arrange sources on the canvas',
@@ -617,16 +419,16 @@ export const GUIDES: Guide[] = [
       {
         title: 'Use Studio Mode and Multiview',
         body: 'Press Studio Mode in the menu bar or Controls dock (hotkey O). A Preview canvas appears above the Program canvas. Scene clicks load Preview only; drag or type values for the Preview scene and check it before it goes on air. Press Transition → Program (hotkey P) to put Preview on air with the selected transition. Press Multiview (hotkey V) to open a grid of Program, Preview and every scene: red borders mark Program, amber marks Preview. Up to 16 scenes show in the grid.',
-        tip: 'Projector opens a dialog: choose Program or Preview (Studio Mode), pick a screen, then open a pop-out window in full screen or use This window · full screen. Press Esc or Exit projector to return to Streaming Studio.',
+        tip: 'Projector opens a dialog: choose Program or Preview (Studio Mode), pick a screen, then open a pop-out window in full screen or use This window · full screen. Press Esc or Exit projector to return to MODUS Broadcast Studio.',
       },
       {
-        title: 'Trigger Streamlabs-style widgets',
-        body: 'The Widgets & Alerts dock adds native Alert Box and Goal Bar sources and triggers local test alerts (Follow, Sub, Tip, Raid). A test alert draws a real animated alert for 5 seconds in the Program Alert Box; if the Program scene has no Alert Box, one is added automatically. The Alert Box is invisible when idle. Select a Goal Bar source to set its label, prefix, current value, target and accent color; it redraws live on the canvas. The Event log lists recent triggers in this session.',
+        title: 'Use broadcast widgets and alerts',
+        body: 'The Widgets & Alerts dock adds native Alert Box, Goal Bar and Countdown Timer sources and triggers local test alerts (Follow, Sub, Tip, Raid). A test alert draws a real animated alert for 5 seconds in the Program Alert Box; if the Program scene has no Alert Box, one is added automatically. The Alert Box is invisible when idle. Select a Goal Bar source to set its label, prefix, current value, target and accent color; it redraws live on the canvas. The Countdown Timer counts real wall-clock time: set the label, duration and accent, then use Restart, +1 minute or Stop while live. The Event log lists recent triggers in this session.',
         tip: 'Twitch, YouTube and Streamlabs webhooks are not connected. These buttons are local triggers, not live platform events.',
       },
       {
-        title: 'Check plugin capabilities',
-        body: 'Open Filters → Capabilities or Tools → Plugin capabilities. The panel lists the native video and audio filters that run in this browser, checks FFmpeg tee support for multistreaming, and scans standard OBS Studio and Streamlabs folders read-only. Detected DLL, SO and dylib files are shown with size for information only: a browser page cannot load or execute OBS binary plugins, and this studio does not claim otherwise. Rescan folders refreshes the report without installing or running anything.',
+        title: 'Open MODUS Plugin Manager',
+        body: 'Open Filters → Capabilities or Tools → MODUS Plugin Manager. The panel lists the native video and audio filters that run in this browser, checks FFmpeg tee support for multistreaming, and scans standard OBS Studio and Streamlabs folders read-only. Detected DLL, SO and dylib files are shown with size for information only: MODUS Broadcast Studio is a browser and Bun app, not a libobs host, so it cannot load or execute OBS binary plugins, VST3 plugins or Streamlabs plugins. Rescan folders refreshes the report without installing or running anything.',
       },
       {
         title: 'Set the output',
@@ -644,10 +446,10 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Stop, check results and fix problems',
-        body: 'Press Stop to end the session. MODUS drains the queued media, closes all RTMP outputs and saves the recording. The result card shows whether the stream ended cleanly or with an error, plus the saved file when recording was on. If the encoder speed is below 1.0×, lower the resolution, frame rate or bitrate, or choose NVIDIA NVENC. If one target fails during a multistream, the others keep running. If the primary fails, read the error message (it names the host without the stream key), check the URL, port and key, then try again. Record-only mode works without an RTMP target. Still not included: platform chat, donations, real platform alert webhooks and OBS binary plugin loading.',
+        body: 'Press Stop to end the session. MODUS drains the queued media, closes all RTMP outputs and saves the recording. The result card shows whether the stream ended cleanly or with an error, plus the saved file when recording was on. If the encoder speed is below 1.0×, lower the resolution, frame rate or bitrate, or choose NVIDIA NVENC. If one target fails during a multistream, the others keep running. If the primary fails, read the error message (it names the host without the stream key), check the URL, port and key, then try again. Record-only mode works without an RTMP target. Still not included: platform account connections, Twitch / YouTube / Streamlabs platform chat, real donations and platform alert webhooks, OBS binary plugin loading, virtual camera output and stream automation rules.',
       },
     ],
-    related: ['video-editor', 'platforms', 'troubleshooting', 'quick-start'],
+    related: ['platforms', 'troubleshooting', 'quick-start'],
   },
   {
     id: 'ai-models-setup',
@@ -667,11 +469,11 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Connect a local LLM for richer planning and translation',
-        body: 'Run any OpenAI-compatible chat server (Ollama, llama.cpp server, LM Studio) and load a model. In Settings → General enter the base URL (for example http://127.0.0.1:11434/v1) and the exact model tag the server expects. For remote servers that need a key, put MODUS_LLM_API_KEY in .env and restart the server. The LLM improves Creative Core wording, picks AI Edit plan parameters, and translates captions. If it is missing or fails, built-in rules still work.',
+        body: 'Run any OpenAI-compatible chat server (Ollama, llama.cpp server, LM Studio) and load a model. In Settings → General enter the base URL (for example http://127.0.0.1:11434/v1) and the exact model tag the server expects. For remote servers that need a key, put MODUS_LLM_API_KEY in .env and restart the server. The LLM improves Creative Core wording and translates captions. If it is missing or fails, built-in rules still work.',
       },
       {
         title: 'Connect Whisper for automatic captions',
-        body: 'Run a Whisper-compatible transcription server such as faster-whisper-server, whisper.cpp server or Speaches. In Settings → Connectors enter the Whisper URL and model name, then press Test connections. Caption Studio → Auto transcribe (Whisper) and Video Editor → AI Edit → Transcribe + add captions (Whisper) use this endpoint. Without it, import SRT/VTT files or use Caption Studio by hand; no transcription is simulated.',
+        body: 'Run a Whisper-compatible transcription server such as faster-whisper-server, whisper.cpp server or Speaches. In Settings → Connectors enter the Whisper URL and model name, then press Test connections. Caption Studio → Auto transcribe (Whisper) uses this endpoint. Without it, import SRT/VTT files or use Caption Studio by hand; no transcription is simulated.',
       },
       {
         title: 'Detect Blender',
@@ -729,7 +531,7 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Connect Twitch to import clips and list recordings',
-        body: 'Twitch does not offer general video publishing to third-party apps, so a Twitch post always uses the Export kit for manual upload. You can still connect Twitch and import your clips: create an app at dev.twitch.tv/console/apps, set the Twitch Redirect URI shown in MODUS as the OAuth redirect URL, add TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET and TWITCH_CHANNEL_LOGIN to .env, restart MODUS, press Connect Twitch and approve. The Twitch clip import panel lists recent clips from your channel; press Import to download a clip as a library asset for Auto Clipper, Video Editor or Music Video. The Import stream recordings panel lists your past broadcasts (VODs) with the official Get Videos endpoint (type=archive). Listing needs the channel login; official clip downloads need the signed-in Twitch account to have clip management rights on that channel (scopes channel:manage:clips and editor:manage:clips).',
+        body: 'Twitch does not offer general video publishing to third-party apps, so a Twitch post always uses the Export kit for manual upload. You can still connect Twitch and import your clips: create an app at dev.twitch.tv/console/apps, set the Twitch Redirect URI shown in MODUS as the OAuth redirect URL, add TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET and TWITCH_CHANNEL_LOGIN to .env, restart MODUS, press Connect Twitch and approve. The Twitch clip import panel lists recent clips from your channel; press Import to download a clip as a library asset for Auto Clipper, Video Studio Pro or Music Video. The Import stream recordings panel lists your past broadcasts (VODs) with the official Get Videos endpoint (type=archive). Listing needs the channel login; official clip downloads need the signed-in Twitch account to have clip management rights on that channel (scopes channel:manage:clips and editor:manage:clips).',
       },
       {
         title: 'Import stream recordings from YouTube and Twitch',
@@ -819,18 +621,87 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Optional AI features are off',
-        body: 'If Image Studio shows ComfyUI as not connected, Video Generation cannot use ComfyUI, or AI Edit and Caption Studio report no LLM or Whisper endpoint, open Settings → Connectors, check URL and model, press Test connections, and make sure the local server is running. Built-in rules and local analysis still work; nothing is faked.',
+        body: 'If Image Studio shows ComfyUI as not connected, Video Generation cannot use ComfyUI, or Caption Studio reports no LLM or Whisper endpoint, open Settings → Connectors, check URL and model, press Test connections, and make sure the local server is running. Built-in rules and local analysis still work; nothing is faked.',
       },
       {
         title: 'No audio, microphone or browser storage problems',
-        body: 'Browsers block audio until you click Play or interact with the page; press Play again and check the system output device. Microphone recording needs browser permission and a secure page (http://127.0.0.1 and *.localhost such as http://modus-studio.localhost:8787 are accepted). Music Studio browser slots and the 3D autosave live in this browser only: use Save to library or Export file to keep them. Clearing site data removes browser slots.',
+        body: 'Browsers block audio until you click Play or interact with the page; press Play again and check the system output device. Microphone recording needs browser permission and a secure page (http://127.0.0.1 and *.localhost such as http://modus-studio.localhost:8787 are accepted). Some browser-only data, such as the 3D autosave, lives in this browser only: use Save to library or export to keep it. Clearing site data removes that data.',
       },
       {
         title: 'Reset or recover the workspace',
         body: 'Restore a backup first if you want your data back. To start completely fresh: stop the server, delete the data folder and start the server again; a local studio profile and the demo workspace are created again. This erases projects, assets, settings, credentials saved in the database and job history. To clear only the built front end, delete the dist folder and run bun run build again.',
       },
     ],
-    related: ['quick-start', 'long-videos', 'platforms', 'ai-models-setup'],
+    related: ['quick-start', 'platforms', 'ai-models-setup'],
+  },
+  {
+    id: 'vtuber-studio',
+    title: 'MODUS VTuber Studio: avatars, tracking and output',
+    category: 'Video & AI editing',
+    summary: 'Use 2D vector, image, sprite or 3D avatars with automatic rigging, local face, hand and body tracking, a motion priority mixer, poses, keyframe animations, desktop and drawing modes, MIDI, emote and node automation, and a clean output window.',
+    readMinutes: 6,
+    steps: [
+      {
+        title: 'Open the studio and pick an avatar',
+        body: 'Open Produce → MODUS VTuber Studio at /vtuber. Use Avatar Manager to choose Aki, Nova or Rei (original MODUS 2D vector rigs), upload an avatar, or open Importer & Auto-Rig for a format check. Supported: VRM 1.0 (sample included), VRM 0.x (untested with a sample), glTF/GLB, FBX, OBJ, PNG/JPG/WebP images, sprite sheets with columns/rows/frames/fps, VRMA on VRM, and MODUS avatar JSON. The importer lists missing parts before import. 2D images can use silhouette auto-rig (25 landmarks and a 6×8 mesh warp). FBX/OBJ/glTF meshes can use Auto-rig 3D: an approximate humanoid skeleton and distance weights; it does not generate facial blendshapes, exact IK or painted weights.',
+        tip: 'Live2D Cubism, VTube Studio models, PSD layers and BVH are rejected with an explanation, not faked. Use Model Editor to check bones, expressions, meshes and missing rig parts.',
+      },
+      {
+        title: 'Start the camera and track locally',
+        body: 'Press Start camera. The browser asks for camera permission. MediaPipe Tasks Vision loads from bundled local files: face landmarks, two-hand landmarks and single-camera body pose. Tracking runs only while the camera is on and stops when you switch browser tabs or press Stop camera. Camera frames stay in this browser and are not sent to any external AI service. A live graph shows yaw, pitch, mouth and arm values.',
+        tip: 'Build a balanced light source in front of your face. Use Advanced Tracking for smoothing, dead zones, confidence, mirror, per-region sensitivity, calibration and tracking profiles. You can test tracking on a still image in Advanced Settings while the camera is off.',
+      },
+      {
+        title: 'Control expressions, poses, hands and body',
+        body: 'Expression Studio mixes facial presets and custom layers with weights; Pose Studio has built-in poses in categories, plus custom poses with category names, pose blending, mirroring, favorites and import/export. Pose Studio has a clear Enable / Disable switch: when off, poses stop overriding arms and legs and live tracking or neutral standing takes control. The Motion Priority Mixer controls 12 systems (face, eyes, mouth, head, hands, fingers, arms, legs, body, pose, animation, physics) with enable, priority, sensitivity, blend and smoothing. Hands tracks both hands, finger bends and 17 gestures; bind gestures to poses, expressions, animations, accessories, backgrounds, physics or hotkeys. Motion Capture maps single-webcam arms, torso lean, hips and legs. Hidden joints are estimated, not measured in 3D; check per-part confidence in Advanced Tracking.',
+        tip: 'When Pose is on and its priority is at least the Arm tracking priority, pose wins arm control. Lower pose priority or turn Pose off to let live arms through.',
+      },
+      {
+        title: 'Animate, record and edit motion',
+        body: 'Animation Studio plays built-in procedural animations with speed and intensity controls and has its own Enable / Disable switch. When disabled, procedural offsets and VRMA playback stop and live tracking is untouched. The Keyframe animation editor lets you add keys, set key time, arms, forearms, body lean/height, head tilt, legs and facial channels, choose loop or one-shot, save to the library, load the last custom animation and export/import JSON. Linear interpolation is applied between keys. For VRM models, load the bundled VRMA sample or your own .vrma. Motion Recording records live tracking, a still-image test frame or pose playback; Motion Editing trims, scales time, mirrors, loops, deletes and smooths clips.',
+        tip: 'VRMA playback needs a VRM avatar. Keyframe animations are pose and facial channels only (no per-bone motion curves or separate hair keys); hair and clothing follow Physics Studio.',
+      },
+      {
+        title: 'Customize accessories, wardrobe, physics and scenes',
+        body: 'Accessory Studio equips up to several built-in accessories at once on head, face, eyes, ears, neck, chest, shoulders, arms, hands, waist, back, legs, feet or custom bones, with offset, rotation, scale, animation and physics toggles. Wardrobe edits hair, hair color, eye color, skin, outfit colors and blush, and saves outfits or custom looks without changing the original avatar. Physics Studio adjusts hair, clothing, accessory, skirt, tail and ear spring settings. Scene & Camera has backgrounds, green screen, transparent output, camera zoom, pan, orbit, target height, placement, scale and multiple scene and camera presets.',
+        tip: '3D accessories on VRM models are simple primitives attached to bone positions. Importing custom 3D accessory meshes and editing model textures or materials is not included.',
+      },
+      {
+        title: 'Mix live tracking, poses and animations',
+        body: 'Open Motion Priority Mixer to decide which system controls each part. Face, eye, mouth, head, hand, finger, arm, leg and body switches mask live channels. Pose and animation have separate master switches in the mixer and quick chips in Live Tracking Studio. Every system has priority, sensitivity, blend and smoothing controls that change the real render gate. Animation layer weight = intensity × animation blend × min(1.4, animation priority ÷ pose priority).',
+        tip: 'Turning Pose off sets arms and legs to neutral or live tracking. Turning Animation off stops all animation offsets while poses and tracking keep working.',
+      },
+      {
+        title: 'Use external tracking and Desktop Avatar Mode',
+        body: 'External Tracking connects to a real WebSocket sender (ws:// or wss://) that sends MODUS JSON frames with optional face, hands and body objects. It shows connection state, frame count, last fields and errors, lets you map face/hands/body, choose external-first or webcam-first priority, and apply a local test frame. Desktop Avatar Mode reacts to typing (mouth, nod, typing animation and idle return), pointer movement (look), clicks (bounce and chosen expression) and gamepad input while the studio tab is focused. In Desktop Avatar Mode, open a Document Picture-in-Picture window where the browser supports it, or a framed pop-up.',
+        tip: 'Only WebSocket JSON is implemented. VMC, OSC, UDP, OpenSeeFace, iFacialMocap, VTube Studio API, OpenXR and SteamVR need an external bridge or are not included. A web page cannot capture keys or clicks from other applications or make a true borderless click-through overlay; the pop-up fallback has a browser frame.',
+      },
+      {
+        title: 'Send the avatar to an output window',
+        body: 'Press Output window to open /vtuber-output in a separate window. Move it to a second monitor and capture it in OBS, MODUS Broadcast Studio or another recorder with Window Capture or Display Capture. The output page needs the studio BroadcastChannel and localStorage, which an OBS Browser Source in a separate browser engine normally does not share, so do not rely on a Browser Source at /vtuber-output. Choose transparent, green or black background, resolution (1280×720 or 1920×1080), mirror and an optional banner. Output state syncs locally with BroadcastChannel and localStorage.',
+        tip: 'The output window is not a direct Broadcast Studio source, virtual camera, Spout2 sender or NDI sender. WebM recording captures the stage canvas without audio; transparency in WebM depends on the browser.',
+      },
+      {
+        title: 'Automate with hotkeys, gestures, plug-ins and the assistant',
+        body: 'Bind actions to keys (single key or modifier + key) in Advanced Settings, or to hand gestures in Hands. The Assistant understands plain commands such as "make my avatar wave", "give my avatar a confused expression", "put my avatar in a sitting pose", "equip the black headphones", "make the hair move more naturally", "create a new idle animation", "create an angry expression" and "generate a new outfit concept". The assistant matches local rules, previews changes and offers Undo. Plugin Manager installs declarative JSON plug-ins only; it validates files and adds their actions, outfits, expressions, poses, animations and gesture presets. Plug-in JavaScript is not run.',
+        tip: 'The assistant is not a cloud AI model: it does not generate images, meshes or textures. Unsupported commands get a clear reply that says what is not included.',
+      },
+      {
+        title: 'Switch operating modes, draw and use MIDI',
+        body: 'At the top of the workspace list choose Simple, Advanced, Creator or Pro MoCap. The mode filters the visible workspaces; all saved settings stay. Simple mode shows Simple Start, Avatar Manager, Importer, Output and the Assistant. Creator mode opens Drawing VTuber: turn Drawing VTuber on and move the pointer over the stage. The avatar arm, lean and head tilt follow the pointer and a pen ring shows pressure. Pen pressure, tilt and twist appear only when the pointer device and browser expose them; mouse input has no pressure or tilt. Seven creative modes apply pose presets. Optional window capture uses the browser picker to show a selected window, tab or screen as a stage overlay with X/Y/width/height controls; it is a DOM preview only and is not in the canvas, recording or output window. MIDI & Input Devices enables Web MIDI, adds note or Control Change bindings, and Learn captures the next control you move on a connected MIDI device.',
+        tip: 'Drawing input is read only while the pointer is over the stage in the MODUS tab; MODUS does not read pen data from other apps. Web MIDI needs a Chromium browser and MIDI hardware. When you finish sharing a window, press Stop capture.',
+      },
+      {
+        title: 'Use emotes, lip sync and node automation',
+        body: 'Emote Studio triggers built-in and custom emotes: each runs a pose, expression, animation, Web Audio synthesized sound effect, visual FX, message and optional hotkey. Face & Lip Sync adds microphone lip sync: Web Audio spectrum analysis estimates mouth opening, wide/round shape and AA/EE/IH/OH/OU visemes with gain, sensitivity, smoothing and camera-mouth combination. FV, MBP, L and TH are not claimed. Interaction Studio is a node editor: add a template or a new workflow, drag trigger, condition and action nodes, and edit fields. Triggers are keyboard keys, detected hand gestures, timers, manual test, or JSON events ({event, user, text, reward, amount}) from a local WebSocket source you run. Actions run in order; per-action delay uses browser timers; cooldown limits repeats. The Test selected button simulates an event for the selected workflow and logs each step.',
+        tip: 'Twitch, YouTube, Streamlabs, StreamElements, OBS, MODUS Broadcast and TTS nodes are not connected. A local WebSocket bridge is not included. Delays keep running while the page is open and are not cancelled by a new event; add actions to return the avatar to its previous state.',
+      },
+      {
+        title: 'Know the limits',
+        body: 'Not included: Live2D Cubism SDK, VTube Studio models and Live2D parameter mapping, PSD layer import, BVH retargeting, VMC protocol, OSC, raw UDP, OpenXR, SteamVR, IMU trackers, VTube Studio API, OpenSeeFace, iFacialMocap, ARKit/smartphone face tracking, multi-camera fusion, tongue and teeth detection, phoneme-exact lip sync, a manual 3D bone editor and weight-paint brush, facial blendshape generation, OS-wide keyboard/mouse/pen capture, true borderless click-through overlays, true 3D body recovery from one camera, AI image/mesh/texture generation, material or texture editing, imported clothing meshes, per-finger tracking on the 2D rig, native plug-ins, local WebSocket bridges for Twitch/YouTube/OBS, TTS, multiplayer/collab sessions, virtual camera, NDI, Spout, separate multi-view outputs, custom video backgrounds/3D environments and direct Broadcast Studio source integration. The window-capture monitor and FX particles/bubbles are preview layers, not part of canvas recording. The importer, Virtual Camera and External Tracking workspaces name each limit clearly instead of faking support.',
+      },
+    ],
+    related: ['quick-start', 'streaming-studio'],
   },
 ];
 

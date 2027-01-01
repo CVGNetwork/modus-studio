@@ -282,15 +282,23 @@ UPDATES
 -------
 MODUS can update itself from an update feed named latest.json. The feed lists
 the current version, release notes and each package SHA-256 hash. New packages
-ship with the public MODUS update feed built in, so Check for updates works on
-first start. Internet access is needed only for the update check and download.
+ship with the public MODUS update feed built in and automatic updates are on by
+default. When the internet is available, MODUS checks the feed when it starts
+and every 10 minutes, downloads a newer package, checks its size and SHA-256
+hash, then installs it and restarts by itself. Automatic restarts wait for
+active render jobs, recording imports, workflows and live streams to finish.
 Your package ships with the built-in updater. An update feed is used from the
 first of these that is set:
   - an update feed URL saved on the Download page (Updates section),
   - MODUS_UPDATE_URL in .env,
   - the default feed stored in this package when the publisher built it with a feed.
 Remote feed URLs must use https. Local http addresses are accepted for testing.
-Steps:
+
+Automatic updates are on by default. Turn them off or on in Download -> Updates.
+If you discard a downloaded update, MODUS skips automatic install for that
+version until a newer release appears or you press Download update.
+
+Manual steps (also work when automatic updates are off):
 1. Open Download (or the tray menu: Check for updates) and press Check for updates.
 2. If a newer version exists, press Download update. MODUS downloads the package
    and verifies its size and SHA-256 hash.

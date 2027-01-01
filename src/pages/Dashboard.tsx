@@ -3,30 +3,42 @@ import { Link } from 'react-router-dom';
 import {
   LayoutDashboard, Sparkles, FolderKanban, Images, MonitorPlay, Scissors, Workflow, ArrowRight, Cpu, HardDrive, MemoryStick,
   Activity, Server, Boxes, AudioLines, BrainCircuit, Mic, Film, CheckCircle2, XCircle, AlertTriangle, Clock, RefreshCw,
-  Wand2, PenTool, SlidersHorizontal, Clapperboard, Disc3, Music, Captions, ImagePlay, RefreshCw as ConvertIcon, Share2, Users, Settings, Play, Zap, BookOpen, Star,
+  Wand2, PenTool, SlidersHorizontal, Clapperboard, Disc3, Music, Captions, ImagePlay, RefreshCw as ConvertIcon, Share2, Users, Settings, Play, Zap, BookOpen, Star, Bug,
+  Plus, Wrench, PersonStanding,
 } from 'lucide-react';
 import { PageHeader, Metric, Badge, AssetThumb, ProgressBar, InfoNote, EmptyState, Spinner, cx } from '../components/ui';
 import { api, formatBytes, timeAgo, statusLabel, projectTypeLabel, kindLabel, fmtTime } from '../lib/api';
 import { useAuth, useWorkspace } from '../lib/store';
 import { NAV } from '../components/Shell';
 import RatingModal from '../components/RatingModal';
-import { APP_VERSION } from '../lib/changelog';
+import BugReportModal from '../components/BugReportModal';
+import { APP_VERSION, CHANGELOG, CHANGE_KINDS, CHANGE_KIND_LABEL, type ChangeKind } from '../lib/changelog';
 import { markRatingPrompted, ratingPrompted, readRating, type ModusRating } from '../lib/feedback';
 import type { Asset, Project } from '../lib/types';
 import '../styles/workspace.css';
 
 const LAUNCH_ICONS: Record<string, any> = {
   '/': LayoutDashboard, '/core': Sparkles, '/projects': FolderKanban, '/assets': Images, '/image': Wand2, '/design': PenTool, '/photo': SlidersHorizontal,
-  '/video': Clapperboard, '/editor': Film, '/music-videos': Disc3, '/music': Music, '/audio': AudioLines, '/captions': Captions, '/clipper': Scissors,
-  '/gif': ImagePlay, '/animation': Boxes, '/workflows': Workflow, '/converter': ConvertIcon, '/renders': MonitorPlay, '/models': Cpu, '/social': Share2, '/settings': Settings,
+  '/video': Clapperboard, '/music-videos': Disc3, '/audio': AudioLines, '/captions': Captions, '/clipper': Scissors,
+  '/gif': ImagePlay, '/animation': Boxes, '/workflows': Workflow, '/converter': ConvertIcon, '/renders': MonitorPlay, '/models': Cpu, '/social': Share2, '/settings': Settings, '/broadcast': MonitorPlay, '/vtuber': PersonStanding,
 };
 
 const FEATURED_MODULES = [
-  { to: '/streaming', icon: MonitorPlay, tag: 'Live', label: 'Streaming Studio', desc: 'Go live, record and project with scenes, widgets and multistream.' },
+  { to: '/broadcast', icon: MonitorPlay, tag: 'Live', label: 'MODUS Broadcast Studio', desc: 'OBS + Streamlabs-style scenes, audio, recording and multistream.' },
+  { to: '/vtuber', icon: PersonStanding, tag: 'Avatar', label: 'MODUS VTuber Studio', desc: '2D and VRM avatars, auto-rig, face/hand/body tracking, poses, keyframes, drawing mode, MIDI, lip sync, emotes, node automation and output window.' },
   { to: '/video-pro', icon: Clapperboard, tag: 'Video', label: 'Video Studio Pro', desc: 'Edit, motion VFX, encoder, audio suite and animation.' },
   { to: '/music-pro', icon: Music, tag: 'Audio', label: 'Music Studio Pro', desc: 'DAW workspaces, synths, song maker, stems and mastering.' },
   { to: '/image-pro', icon: Wand2, tag: 'Image', label: 'Image Studio Pro', desc: 'Layers, masks, filters, PSD and pro image editing.' },
 ];
+
+const DASH_UPDATE_LIMIT = 2;
+const UPDATE_KIND_ICON: Record<ChangeKind, typeof Plus> = { new: Plus, fixed: Wrench, updated: RefreshCw };
+
+function formatReleaseDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
 
 function Meter({ pct, tone }: { pct: number; tone?: 'warn' | 'danger' | 'info' }) {
   const v = Math.max(0, Math.min(100, pct));
@@ -48,7 +60,7 @@ function Connector({ icon, name, desc, tone, status }: { icon: any; name: string
 }
 
 export default function Dashboard() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, studioName } = useAuth();
   const { activeProjectId } = useWorkspace();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -56,6 +68,7 @@ export default function Dashboard() {
   const [error, setError] = useState('');
   const [rating, setRating] = useState<ModusRating | null>(null);
   const [ratingOpen, setRatingOpen] = useState(false);
+  const [bugOpen, setBugOpen] = useState(false);
   const timer = useRef<any>(null);
 
   const load = useCallback(async (force = false) => {
@@ -115,14 +128,17 @@ export default function Dashboard() {
     ];
   }, [data, storageBytes]);
 
+  const firstName = (user?.name || '').trim().split(/\s+/)[0] || 'Creator';
+  const latestRelease = CHANGELOG[0];
+
   if (loading) {
-    return <div className="page"><PageHeader eyebrow="CVG Network Studios" title="Dashboard" subtitle="Loading your private studio…" /><div className="loading-block"><Spinner size={20} /><span>Reading workspace…</span></div></div>;
+    return <div className="page"><PageHeader eyebrow={studioName} title="Dashboard" subtitle="Loading your private studio…" /><div className="loading-block"><Spinner size={20} /><span>Reading workspace…</span></div></div>;
   }
 
   return (
     <div className="page">
       <PageHeader
-        eyebrow={`${user?.role === 'viewer' ? 'Team workspace' : 'Private workspace'} · CVG Network Studios`}
+        eyebrow={`${user?.role === 'viewer' ? 'Team workspace' : 'Private workspace'} · ${studioName}`}
         title="Dashboard"
         icon={<LayoutDashboard size={20} />}
         subtitle="One platform for every creative discipline. Start a production, check the engines and jump back into active work."
@@ -144,11 +160,14 @@ export default function Dashboard() {
             <div className="eyebrow">MODUS — CREATE WITHOUT LIMITS.</div>
             <div className="dash-hero-title">ONE PLATFORM. <span>EVERY CREATIVE DISCIPLINE.</span></div>
             <p className="dash-hero-sub">
-              Jump into a featured module, browse every tool, or open Creative Core to plan a full production.
+              Welcome back, <strong style={{ color: 'var(--text)' }}>{firstName}</strong>. Jump into a featured module, browse every tool, or open Creative Core to plan a full production.
             </p>
             <div className="dash-hero-actions">
               <button type="button" className="dash-rate-pill" onClick={() => setRatingOpen(true)} title="Rate MODUS and send feedback">
                 <Star size={14} fill="currentColor" />{rating ? `Your rating: ${rating.rating}/5` : 'Rate MODUS'}
+              </button>
+              <button type="button" className="dash-rate-pill dash-bug-pill" onClick={() => setBugOpen(true)} title="Report a bug and let MODUS try to fix it automatically">
+                <Bug size={14} />Report a bug
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => document.getElementById('dash-all-modules')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
                 <Boxes size={14} />Browse all modules
@@ -190,6 +209,49 @@ export default function Dashboard() {
           );
         })}
       </div>
+
+      <section className="card card-pad dash-updates" aria-label="Latest updates">
+        <div className="panel-title">
+          <h2><Sparkles size={16} />What's new</h2>
+          <Link to="/whats-new" className="btn btn-ghost btn-sm">All updates<ArrowRight size={14} /></Link>
+        </div>
+        <div className="dash-update-head">
+          <div className="dash-update-meta">
+            <Badge tone="green" dot>v{latestRelease.version}</Badge>
+            <span>Latest release</span>
+            <span>·</span>
+            <span>{formatReleaseDate(latestRelease.date)}</span>
+          </div>
+          <h3 className="dash-update-title">{latestRelease.title}</h3>
+        </div>
+        <div className="dash-update-groups">
+          {CHANGE_KINDS.map((kind) => {
+            const kindItems = latestRelease.items.filter((item) => item.kind === kind);
+            if (!kindItems.length) return null;
+            const Icon = UPDATE_KIND_ICON[kind];
+            const extra = kindItems.length - DASH_UPDATE_LIMIT;
+            return (
+              <div key={kind} className={cx('dash-update-group', `dash-update-${kind}`)}>
+                <div className="dash-update-group-head">
+                  <Icon size={12} />
+                  <span>{CHANGE_KIND_LABEL[kind]}</span>
+                  <span className="dash-update-count">{kindItems.length}</span>
+                </div>
+                <ul className="dash-update-list">
+                  {kindItems.slice(0, DASH_UPDATE_LIMIT).map((item, i) => (
+                    <li key={i}>{item.text}</li>
+                  ))}
+                </ul>
+                {extra > 0 && (
+                  <Link to="/whats-new" className="dash-update-more">
+                    View {extra} more in What's New<ArrowRight size={11} />
+                  </Link>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <div className="dash-cols">
         <div className="col gap-16" style={{ minWidth: 0 }}>
@@ -401,6 +463,7 @@ export default function Dashboard() {
       </div>
 
       <RatingModal open={ratingOpen} onClose={closeRating} onSaved={setRating} />
+      <BugReportModal open={bugOpen} onClose={() => setBugOpen(false)} />
     </div>
   );
 }

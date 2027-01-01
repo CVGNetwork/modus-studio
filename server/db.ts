@@ -275,6 +275,25 @@ CREATE TABLE IF NOT EXISTS remote_imports (
   finished_at TEXT,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS bug_reports (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',
+  message TEXT DEFAULT '',
+  branch TEXT DEFAULT '',
+  commit_sha TEXT DEFAULT '',
+  pr_url TEXT DEFAULT '',
+  patch_path TEXT DEFAULT '',
+  checks TEXT DEFAULT '',
+  user_id TEXT,
+  app_version TEXT DEFAULT '',
+  platform TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT
+);
 `);
 
 export function getSetting(key: string, fallback = ''): string {

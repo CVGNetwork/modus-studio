@@ -459,7 +459,7 @@ export default function CreativeCore() {
             <div className="col gap-6">
               {[
                 ['/image', 'Image Studio', Cpu], ['/design', 'Design Studio', ImagePlus], ['/video', 'Video Generation', Play],
-                ['/music-videos', 'Music Video Studio', Sparkles], ['/music', 'Music Studio', Layers], ['/clipper', 'Auto Clipper', Boxes],
+                ['/music-videos', 'Music Video Studio', Sparkles], ['/clipper', 'Auto Clipper', Boxes],
                 ['/captions', 'Caption Studio', Mic], ['/workflows', 'Workflow Builder', ArrowRight],
               ].map(([to, label, Icon]: any) => (
                 <Link key={to} to={to} className="row gap-8 fs-12" style={{ color: 'var(--text-2)', padding: '3px 0' }}>

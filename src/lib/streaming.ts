@@ -1,4 +1,4 @@
-// Streaming Studio data model, defaults and browser persistence.
+// MODUS Broadcast Studio data model, defaults and browser persistence.
 // Scenes, sources, audio and output settings are saved in this browser only.
 // Stream keys are also kept in this browser profile; they never go to the database.
 
@@ -6,7 +6,9 @@ import { sanitizeFilters, type StreamFilter } from './streamFilters';
 
 export type { StreamFilter };
 
-export type StreamSourceType = 'display' | 'camera' | 'image' | 'media' | 'text' | 'color' | 'alert' | 'goal';
+export type StreamSourceType = 'display' | 'camera' | 'image' | 'media' | 'text' | 'color' | 'alert' | 'goal' | 'countdown' | 'chat';
+
+export type StreamChatMessage = { id: string; user: string; text: string; accent: string; at: number }; 
 
 export type StreamSource = {
   id: string;
@@ -50,6 +52,10 @@ export type StreamSource = {
   widgetValue?: number;
   widgetTarget?: number;
   widgetCurrency?: string;
+  // Wall-clock end time (ms) for the Countdown Timer widget.
+  widgetEndsAt?: number;
+  // Local chat messages for the Chat Box widget (stored in this browser only).
+  chatMessages?: StreamChatMessage[];
 };
 
 export type StreamScene = { id: string; name: string; sources: StreamSource[] };
@@ -105,6 +111,7 @@ export const PLATFORM_PRESETS: PlatformPreset[] = [
 ];
 
 export const VIDEO_PRESETS = [
+  { label: '3840 × 2160', hint: '4K · heavy on CPU', width: 3840, height: 2160 },
   { label: '1920 × 1080', hint: 'Full HD · standard', width: 1920, height: 1080 },
   { label: '1280 × 720', hint: 'HD · lighter on CPU', width: 1280, height: 720 },
   { label: '854 × 480', hint: 'SD · lowest CPU', width: 854, height: 480 },
@@ -134,6 +141,8 @@ export const SOURCE_LABELS: Record<StreamSourceType, string> = {
   color: 'Color source',
   alert: 'Alert Box widget',
   goal: 'Goal Bar widget',
+  countdown: 'Countdown Timer widget',
+  chat: 'Chat Box widget',
 };
 
 export const DEFAULT_MEDIA_AUDIO: MediaAudioCfg = { volume: 1, muted: false, monitor: true };
@@ -284,6 +293,29 @@ export function newSource(type: StreamSourceType, overrides: Partial<StreamSourc
       widgetCurrency: overrides.widgetCurrency || '',
     };
   }
+  if (type === 'countdown') {
+    const seconds = overrides.widgetTarget && overrides.widgetTarget > 0 ? Math.round(overrides.widgetTarget) : 300;
+    return {
+      ...base, ...overrides, id: overrides.id || base.id, type,
+      name: overrides.name || 'Countdown Timer',
+      x: overrides.x ?? 0.32, y: overrides.y ?? 0.36, w: overrides.w ?? 0.36, h: overrides.h ?? 0.18,
+      widgetLabel: overrides.widgetLabel || 'Starting in',
+      widgetAccent: overrides.widgetAccent || '#ff2333',
+      widgetTarget: seconds,
+      widgetEndsAt: Number.isFinite(Number(overrides.widgetEndsAt)) && Number(overrides.widgetEndsAt) > 0
+        ? Number(overrides.widgetEndsAt)
+        : Date.now() + seconds * 1000,
+    };
+  }
+  if (type === 'chat') {
+    return {
+      ...base, ...overrides, id: overrides.id || base.id, type,
+      name: overrides.name || 'Chat Box',
+      x: overrides.x ?? 0.69, y: overrides.y ?? 0.42, w: overrides.w ?? 0.28, h: overrides.h ?? 0.4,
+      widgetAccent: overrides.widgetAccent || '#2fe0b4',
+      chatMessages: Array.isArray(overrides.chatMessages) ? overrides.chatMessages : [],
+    };
+  }
   if (type === 'display') {
     return {
       ...base, ...overrides,
@@ -327,11 +359,21 @@ export function loadStreamingConfig(): StreamingConfig {
             id: String(s.id || newId('scene')),
             name: String(s.name || 'Scene').slice(0, 60),
             sources: Array.isArray(s.sources)
-              ? s.sources.filter((x: any) => x && typeof x === 'object' && x.id && ['display', 'camera', 'image', 'media', 'text', 'color', 'alert', 'goal'].includes(x.type)).map((x: any): StreamSource => ({
+              ? s.sources.filter((x: any) => x && typeof x === 'object' && x.id && ['display', 'camera', 'image', 'media', 'text', 'color', 'alert', 'goal', 'countdown', 'chat'].includes(x.type)).map((x: any): StreamSource => ({
                   ...x,
+                  chatMessages: x.type === 'chat' && Array.isArray(x.chatMessages)
+                    ? x.chatMessages.filter((m: any) => m && typeof m === 'object' && typeof m.text === 'string').slice(-30).map((m: any) => ({
+                        id: String(m.id || newId('msg')).slice(0, 32),
+                        user: String(m.user || 'Viewer').slice(0, 24),
+                        text: String(m.text).slice(0, 200),
+                        accent: /^#[0-9a-f]{6}$/i.test(String(m.accent || '')) ? String(m.accent) : '#2fe0b4',
+                        at: Number.isFinite(Number(m.at)) ? Number(m.at) : Date.now(),
+                      }))
+                    : undefined,
                   filters: sanitizeFilters(x.filters),
                   widgetValue: Number.isFinite(Number(x.widgetValue)) ? Number(x.widgetValue) : undefined,
                   widgetTarget: Number.isFinite(Number(x.widgetTarget)) ? Number(x.widgetTarget) : undefined,
+                  widgetEndsAt: Number.isFinite(Number(x.widgetEndsAt)) && Number(x.widgetEndsAt) > 0 ? Number(x.widgetEndsAt) : undefined,
                   visible: x.visible !== false,
                   locked: Boolean(x.locked),
                   x: Number.isFinite(Number(x.x)) ? Number(x.x) : 0.1,
@@ -396,8 +438,8 @@ export function loadStreamingConfig(): StreamingConfig {
         durationMs: clampNum(data.transition?.durationMs, 0, 5000, 350),
       },
       video: {
-        width: [854, 1280, 1920, 2560].includes(Number(v.width)) ? Number(v.width) : 1920,
-        height: [480, 720, 1080, 1440].includes(Number(v.height)) ? Number(v.height) : 1080,
+        width: [854, 1280, 1920, 2560, 3840].includes(Number(v.width)) ? Number(v.width) : 1920,
+        height: [480, 720, 1080, 1440, 2160].includes(Number(v.height)) ? Number(v.height) : 1080,
         fps: FPS_OPTIONS.includes(Number(v.fps)) ? Number(v.fps) : 30,
         bitrateKbps: clampNum(v.bitrateKbps, 500, 20000, 4500),
         encoder: v.encoder === 'h264_nvenc' ? 'h264_nvenc' : 'libx264',

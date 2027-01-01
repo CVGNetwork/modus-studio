@@ -47,6 +47,7 @@ export function useToast(): ToastCtx {
 type AuthCtx = {
   user: User | null;
   studioName: string;
+  personalized: boolean;
   loading: boolean;
   refresh: () => Promise<void>;
   canWrite: boolean;
@@ -58,7 +59,8 @@ const LOCAL_PROFILE = { id: 'local', name: 'Studio', email: '', role: 'owner', c
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [studioName, setStudioName] = useState('CVG Network Studios');
+  const [studioName, setStudioName] = useState('My Studio');
+  const [personalized, setPersonalized] = useState(true);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
@@ -66,8 +68,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const data = await api('/api/auth/status');
       setUser(data.user || LOCAL_PROFILE);
       if (data.studioName) setStudioName(data.studioName);
+      setPersonalized(data.personalized === undefined ? true : Boolean(data.personalized));
     } catch {
       setUser(LOCAL_PROFILE);
+      setPersonalized(true);
     } finally {
       setLoading(false);
     }
@@ -78,12 +82,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const value = useMemo<AuthCtx>(() => ({
-    user, studioName, loading, refresh,
+    user, studioName, personalized, loading, refresh,
     // Local studio mode: there is no sign-in and no role restriction on this computer.
     canWrite: true,
     isOwner: true,
     isAdmin: true,
-  }), [user, studioName, loading, refresh]);
+  }), [user, studioName, personalized, loading, refresh]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -18,6 +18,9 @@ const RESTART_FLAG = join(UPDATES_DIR, 'restart.flag');
 const PACKAGED_DEFAULTS_FILE = join(ROOT, 'update-defaults.json');
 const MAX_FEED_BYTES = 1_500_000;
 const MAX_PACKAGE_BYTES = 600 * 1024 * 1024;
+const AUTO_CHECK_INTERVAL_MS = 10 * 60 * 1000;
+const AUTO_START_DELAY_MS = 2500;
+const AUTO_ATTEMPT_GUARD_MS = 30 * 60 * 1000;
 
 export type UpdatePlatform = 'windows' | 'linux' | 'unsupported';
 
@@ -61,6 +64,15 @@ export type DownloadState = {
   version: string;
 };
 
+export type UpdateAutoState = {
+  enabled: boolean;
+  skippedVersion: string;
+  nextCheckAt: string;
+  lastRunAt: string;
+  status: 'idle' | 'disabled' | 'no-feed' | 'checking' | 'downloading' | 'installing' | 'waiting' | 'error';
+  message: string;
+};
+
 export type UpdateStatus = {
   currentVersion: string;
   platform: UpdatePlatform;
@@ -74,6 +86,7 @@ export type UpdateStatus = {
   check: UpdateCheck | null;
   pending: PendingUpdate | null;
   download: DownloadState;
+  auto: UpdateAutoState;
 };
 
 function cleanErr(error: any): string {
@@ -103,14 +116,48 @@ function normalizeFeedUrl(raw: unknown): string {
   return url.toString();
 }
 
-function readSavedFeedUrl(): string {
+type AutoAttempt = { version: string; at: string };
+type UpdateConfig = { feedUrl: string; autoUpdate: boolean; skippedVersion: string; autoAttempt: AutoAttempt | null };
+
+function readConfig(): UpdateConfig {
   try {
-    if (!existsSync(CONFIG_FILE)) return '';
+    if (!existsSync(CONFIG_FILE)) return { feedUrl: '', autoUpdate: true, skippedVersion: '', autoAttempt: null };
     const data = JSON.parse(readFileSync(CONFIG_FILE, 'utf8'));
-    return String(data?.feedUrl || '').trim();
+    const rawAttempt = data?.autoAttempt;
+    let autoAttempt: AutoAttempt | null = null;
+    if (rawAttempt && typeof rawAttempt === 'object') {
+      const version = String(rawAttempt.version || '').trim().replace(/^v/i, '');
+      const at = String(rawAttempt.at || '').trim();
+      if (version && at) autoAttempt = { version, at };
+    }
+    return {
+      feedUrl: String(data?.feedUrl || '').trim(),
+      autoUpdate: data?.autoUpdate !== false,
+      skippedVersion: String(data?.skippedVersion || '').trim().replace(/^v/i, ''),
+      autoAttempt,
+    };
   } catch {
-    return '';
+    return { feedUrl: '', autoUpdate: true, skippedVersion: '', autoAttempt: null };
   }
+}
+
+function writeConfig(next: UpdateConfig): void {
+  if (!next.feedUrl && next.autoUpdate && !next.skippedVersion && !next.autoAttempt) {
+    rmSync(CONFIG_FILE, { force: true });
+    return;
+  }
+  mkdirSync(DATA_DIR, { recursive: true });
+  const data: Record<string, unknown> = { autoUpdate: next.autoUpdate };
+  if (next.feedUrl) data.feedUrl = next.feedUrl;
+  if (next.skippedVersion) data.skippedVersion = next.skippedVersion;
+  if (next.autoAttempt) data.autoAttempt = next.autoAttempt;
+  writeFileSync(CONFIG_FILE, JSON.stringify(data, null, 2) + '\n');
+}
+
+function updateConfig(patch: Partial<UpdateConfig>): UpdateConfig {
+  const next = { ...readConfig(), ...patch };
+  writeConfig(next);
+  return next;
 }
 
 /** Build-time defaults written by the package builder when a release host is known. */
@@ -129,7 +176,7 @@ function readPackagedDefaults(): { feedUrl: string; publicBaseUrl: string } {
 
 /** Effective feed URL: saved studio setting, then MODUS_UPDATE_URL, then the packaged default. */
 export function getConfiguredFeedUrl(): string {
-  const saved = readSavedFeedUrl();
+  const saved = readConfig().feedUrl;
   if (saved) return saved;
   const env = String(process.env.MODUS_UPDATE_URL || '').trim();
   if (env) return env;
@@ -137,7 +184,7 @@ export function getConfiguredFeedUrl(): string {
 }
 
 function feedSource(): 'config' | 'env' | 'package' | 'none' {
-  if (readSavedFeedUrl()) return 'config';
+  if (readConfig().feedUrl) return 'config';
   if (String(process.env.MODUS_UPDATE_URL || '').trim()) return 'env';
   if (readPackagedDefaults().feedUrl) return 'package';
   return 'none';
@@ -191,6 +238,15 @@ let cachedPending: PendingUpdate | null = null;
 let checkInFlight: Promise<void> | null = null;
 let downloadInFlight: Promise<void> | null = null;
 let downloadState: DownloadState = { busy: false, phase: 'idle', percent: 0, bytes: 0, total: 0, error: '', version: '' };
+let autoTimer: ReturnType<typeof setTimeout> | null = null;
+let autoStarted = false;
+let autoRunning = false;
+let autoKickPending = false;
+let nextAutoCheckAt = '';
+let lastAutoRunAt = '';
+let autoCycleStatus: UpdateAutoState['status'] = 'idle';
+let autoCycleMessage = '';
+let restartGuard: (() => string[]) | null = null;
 
 function safeFilename(name: unknown): string {
   const value = String(name ?? '');
@@ -234,9 +290,19 @@ if (cachedPending) {
 }
 
 export function getUpdateStatus(): UpdateStatus {
+  const cfg = readConfig();
   const feedUrl = getConfiguredFeedUrl();
   const standalone = process.platform === 'win32' && existsSync(join(ROOT, 'MODUS.exe'));
   const launcherRunning = String(process.env.MODUS_LAUNCHED_BY || '') === 'MODUS.exe';
+  let autoStatus = autoCycleStatus;
+  let autoMessage = autoCycleMessage;
+  if (!cfg.autoUpdate) {
+    autoStatus = 'disabled';
+    autoMessage = 'Automatic updates are off.';
+  } else if (!feedUrl) {
+    autoStatus = 'no-feed';
+    autoMessage = 'No update feed is configured.';
+  }
   return {
     currentVersion: APP_VERSION,
     platform: platformForHost(),
@@ -250,18 +316,41 @@ export function getUpdateStatus(): UpdateStatus {
     check: cachedCheck ? { ...cachedCheck, notes: [...cachedCheck.notes], file: cachedCheck.file ? { ...cachedCheck.file } : null } : null,
     pending: cachedPending ? { ...cachedPending, notes: cachedPending.notes ? [...cachedPending.notes] : [] } : null,
     download: { ...downloadState },
+    auto: {
+      enabled: cfg.autoUpdate,
+      skippedVersion: cfg.skippedVersion,
+      nextCheckAt: cfg.autoUpdate && feedUrl ? nextAutoCheckAt : '',
+      lastRunAt: lastAutoRunAt,
+      status: autoStatus,
+      message: autoMessage,
+    },
   };
 }
 
 export async function setUpdateFeed(url: string): Promise<UpdateStatus> {
   const normalized = normalizeFeedUrl(url);
-  if (!normalized) {
-    rmSync(CONFIG_FILE, { force: true });
-  } else {
-    mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(CONFIG_FILE, JSON.stringify({ feedUrl: normalized }, null, 2) + '\n');
-  }
+  updateConfig({ feedUrl: normalized, skippedVersion: '', autoAttempt: null });
   cachedCheck = null;
+  autoCycleStatus = 'idle';
+  autoCycleMessage = '';
+  if (normalized && readConfig().autoUpdate) kickAutoUpdateSoon(800);
+  return getUpdateStatus();
+}
+
+export function setAutoUpdate(enabled: boolean): UpdateStatus {
+  const on = Boolean(enabled);
+  updateConfig({ autoUpdate: on, ...(on ? { skippedVersion: '', autoAttempt: null } : {}) });
+  if (on) {
+    if (!autoRunning) {
+      autoCycleStatus = 'idle';
+      autoCycleMessage = '';
+    }
+    kickAutoUpdateSoon(500);
+  } else {
+    autoCycleStatus = 'disabled';
+    autoCycleMessage = 'Automatic updates are off.';
+    nextAutoCheckAt = '';
+  }
   return getUpdateStatus();
 }
 
@@ -360,8 +449,13 @@ export async function checkForUpdates(): Promise<UpdateStatus> {
   return getUpdateStatus();
 }
 
-export async function startUpdateDownload(): Promise<UpdateStatus> {
+export async function startUpdateDownload(opts: { auto?: boolean } = {}): Promise<UpdateStatus> {
   if (downloadInFlight) return getUpdateStatus();
+  if (!opts?.auto) {
+    updateConfig({ skippedVersion: '', autoAttempt: null });
+    autoCycleStatus = 'idle';
+    autoCycleMessage = '';
+  }
   if (!cachedPending) cachedPending = loadPending();
   if (cachedPending && cachedCheck && compareVersions(cachedPending.version, cachedCheck.latestVersion) >= 0) {
     downloadState = { busy: false, phase: 'ready', percent: 100, bytes: cachedPending.size, total: cachedPending.size, error: '', version: cachedPending.version };
@@ -456,6 +550,8 @@ export async function startUpdateDownload(): Promise<UpdateStatus> {
 
 export function discardPendingUpdate(): UpdateStatus {
   if (downloadInFlight) throw new Error('The update is downloading. Wait for it to finish before discarding it.');
+  if (!cachedPending) cachedPending = loadPending();
+  const skippedVersion = cachedPending?.version || '';
   if (cachedPending) {
     try { rmSync(join(UPDATES_DIR, cachedPending.filename), { force: true }); } catch { /* ignore */ }
   }
@@ -463,10 +559,15 @@ export function discardPendingUpdate(): UpdateStatus {
   try { rmSync(RESTART_FLAG, { force: true }); } catch { /* ignore */ }
   cachedPending = null;
   downloadState = { busy: false, phase: 'idle', percent: 0, bytes: 0, total: 0, error: '', version: '' };
+  if (skippedVersion) updateConfig({ skippedVersion, autoAttempt: null });
+  if (autoCycleStatus === 'installing') {
+    autoCycleStatus = 'waiting';
+    autoCycleMessage = `Automatic updates are skipped for v${skippedVersion || 'this version'}. Press Download update to get it.`;
+  }
   return getUpdateStatus();
 }
 
-export function armUpdateInstall(): { armed: boolean; autoRestart: boolean; restartRequired: boolean; version: string; message: string } {
+export function armUpdateInstall(auto = false): { armed: boolean; autoRestart: boolean; restartRequired: boolean; version: string; message: string } {
   if (!cachedPending) cachedPending = loadPending();
   if (!cachedPending) throw new Error('No downloaded update is ready. Download the update first.');
   const pkg = join(UPDATES_DIR, cachedPending.filename);
@@ -474,6 +575,7 @@ export function armUpdateInstall(): { armed: boolean; autoRestart: boolean; rest
   if (compareVersions(cachedPending.version, APP_VERSION) <= 0) {
     throw new Error(`Update ${cachedPending.version} is already installed. Discard it and check for updates again.`);
   }
+  if (auto) updateConfig({ autoAttempt: { version: cachedPending.version, at: new Date().toISOString() } });
   mkdirSync(UPDATES_DIR, { recursive: true });
   writeFileSync(RESTART_FLAG, new Date().toISOString() + '\n');
   downloadState = { ...downloadState, busy: false, phase: 'installing', percent: 100, bytes: cachedPending.size, total: cachedPending.size, error: '', version: cachedPending.version };
@@ -494,11 +596,157 @@ export function armUpdateInstall(): { armed: boolean; autoRestart: boolean; rest
   };
 }
 
-/** Runs a quiet background check shortly after startup when a feed is configured. */
-export function scheduleUpdateCheck(): void {
-  const timer = setTimeout(() => {
-    if (!getConfiguredFeedUrl()) return;
-    void checkForUpdates().catch(() => { /* stored in status */ });
-  }, 2500);
-  try { (timer as any).unref?.(); } catch { /* ignore */ }
+/** The server reports active work (render jobs, imports, workflows, live streams) that should delay an automatic restart. */
+export function setUpdateRestartGuard(fn: () => string[]): void {
+  restartGuard = fn;
+}
+
+function restartBlockers(): string[] {
+  try {
+    const list = restartGuard ? restartGuard() : [];
+    return Array.isArray(list) ? list.map((x) => String(x || '').trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function scheduleAutoTick(delayMs: number): void {
+  if (autoTimer) clearTimeout(autoTimer);
+  const wait = Math.max(0, delayMs);
+  nextAutoCheckAt = new Date(Date.now() + wait).toISOString();
+  autoTimer = setTimeout(() => {
+    autoTimer = null;
+    void (async () => {
+      await runAutoUpdateCycle().catch(() => { /* stored in auto state */ });
+      if (autoKickPending) {
+        autoKickPending = false;
+        scheduleAutoTick(300);
+      } else if (autoStarted) {
+        scheduleAutoTick(AUTO_CHECK_INTERVAL_MS);
+      }
+    })();
+  }, wait);
+  try { (autoTimer as any).unref?.(); } catch { /* ignore */ }
+}
+
+/** Run a background update cycle soon (after a feed change, on/off toggle or manual check). */
+export function kickAutoUpdateSoon(delayMs = 500): void {
+  if (!autoStarted) return;
+  if (autoRunning) {
+    autoKickPending = true;
+    return;
+  }
+  scheduleAutoTick(delayMs);
+}
+
+async function runAutoUpdateCycle(): Promise<void> {
+  if (autoRunning) return;
+  autoRunning = true;
+  try {
+    const cfg = readConfig();
+    if (!cfg.autoUpdate) {
+      autoCycleStatus = 'disabled';
+      autoCycleMessage = 'Automatic updates are off.';
+      return;
+    }
+    if (!getConfiguredFeedUrl()) {
+      autoCycleStatus = 'no-feed';
+      autoCycleMessage = 'No update feed is configured.';
+      return;
+    }
+    if (downloadInFlight) {
+      try { await downloadInFlight; } catch { /* stored in download status */ }
+    }
+    lastAutoRunAt = new Date().toISOString();
+    autoCycleStatus = 'checking';
+    autoCycleMessage = 'Checking for updates...';
+    await checkForUpdates();
+    const chk = cachedCheck;
+    if (!chk) {
+      autoCycleStatus = 'idle';
+      autoCycleMessage = '';
+      return;
+    }
+    if (chk.error) {
+      autoCycleStatus = 'error';
+      autoCycleMessage = `Update check failed: ${chk.error} MODUS will try again at the next check.`;
+      return;
+    }
+    if (!chk.available || !chk.file) {
+      autoCycleStatus = 'idle';
+      autoCycleMessage = chk.upToDate ? `MODUS v${APP_VERSION} is up to date.` : '';
+      return;
+    }
+    const latest = chk.latestVersion;
+    const fresh = readConfig();
+    if (fresh.skippedVersion && fresh.skippedVersion === latest) {
+      autoCycleStatus = 'waiting';
+      autoCycleMessage = `Automatic updates are skipped for v${latest}. Press Download update to get it.`;
+      return;
+    }
+    if (fresh.autoAttempt && fresh.autoAttempt.version === latest) {
+      const at = Date.parse(fresh.autoAttempt.at);
+      if (Number.isFinite(at) && Date.now() - at < AUTO_ATTEMPT_GUARD_MS) {
+        autoCycleStatus = 'error';
+        autoCycleMessage = `Automatic update to v${latest} did not change the running version (still v${APP_VERSION}). Use Download update and Install manually, or wait for a newer release.`;
+        return;
+      }
+    }
+    let pending = cachedPending || loadPending();
+    if (!pending || compareVersions(pending.version, latest) < 0) {
+      autoCycleStatus = 'downloading';
+      autoCycleMessage = `Downloading v${latest}...`;
+      try {
+        await startUpdateDownload({ auto: true });
+      } catch (e: any) {
+        autoCycleStatus = 'error';
+        autoCycleMessage = `Automatic update download failed: ${cleanErr(e)}`;
+        return;
+      }
+      if (downloadInFlight) {
+        try { await downloadInFlight; } catch { /* stored in download status */ }
+      }
+      pending = cachedPending || loadPending();
+      if (downloadState.phase === 'error') {
+        autoCycleStatus = 'error';
+        autoCycleMessage = `Automatic update download failed: ${downloadState.error || 'Unknown error.'}`;
+        return;
+      }
+      if (!pending || pending.version !== latest) {
+        autoCycleStatus = 'error';
+        autoCycleMessage = 'The automatic update download did not finish. MODUS will try again at the next check.';
+        return;
+      }
+    }
+    if (existsSync(RESTART_FLAG)) {
+      autoCycleStatus = 'installing';
+      autoCycleMessage = `Update v${pending.version} is ready and installs the next time MODUS starts.`;
+      return;
+    }
+    const blockers = restartBlockers();
+    if (blockers.length > 0) {
+      autoCycleStatus = 'waiting';
+      autoCycleMessage = `Update v${pending.version} is downloaded and verified. It will install after this work finishes: ${blockers.join(', ')}.`;
+      return;
+    }
+    try {
+      const result = armUpdateInstall(true);
+      autoCycleStatus = 'installing';
+      autoCycleMessage = result.autoRestart
+        ? `Installing v${pending.version} and restarting MODUS...`
+        : `Update v${pending.version} is ready. It installs the next time MODUS starts.`;
+    } catch (e: any) {
+      autoCycleStatus = 'error';
+      autoCycleMessage = `Automatic update install failed: ${cleanErr(e)}`;
+    }
+  } finally {
+    autoRunning = false;
+  }
+}
+
+/** Starts the automatic update loop: first check shortly after startup, then every 10 minutes while MODUS runs. */
+export function startAutoUpdater(): void {
+  if (autoStarted) return;
+  autoStarted = true;
+  scheduleAutoTick(AUTO_START_DELAY_MS);
 }

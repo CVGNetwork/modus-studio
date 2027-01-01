@@ -2,10 +2,9 @@
 // instruments, native plugins, sound library, AI music, recording, mixing and mastering.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   Music, Play, Square, Circle, Undo2, Redo2, Save, Sparkles, KeyboardMusic, Cpu, Library, SlidersHorizontal,
-  AudioLines, CircleDot, FolderOpen, X, Repeat, Timer, Volume2, Plus, ChevronRight, Scissors,
+  AudioLines, CircleDot, FolderOpen, X, Repeat, Timer, Volume2, Plus, Scissors,
 } from 'lucide-react';
 import { PageHeader, Badge, cx } from '../components/ui';
 import { api as apiFetch, uploadAsset } from '../lib/api';
@@ -737,12 +736,7 @@ export default function MusicStudioPro() {
         title="Music Studio Pro"
         icon={<Music size={20} />}
         subtitle="One shared engine, one project and twelve DAW-style workspaces. Build with instruments and MIDI, record audio or keyboard MIDI, edit waveforms, mix, master and export — with a provider-backed AI Music Studio. All audio runs locally in your browser through Web Audio."
-        actions={
-          <>
-            <Badge tone="green" dot>SHARED WEB AUDIO ENGINE</Badge>
-            <Link to="/music" className="btn btn-sm">Classic Music Studio <ChevronRight size={14} /></Link>
-          </>
-        }
+        actions={<Badge tone="green" dot>SHARED WEB AUDIO ENGINE</Badge>}
       />
 
       <div className="mp-shell">

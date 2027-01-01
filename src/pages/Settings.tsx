@@ -67,7 +67,7 @@ function statusBadge(state: { ok: boolean; configured: boolean; label?: string }
 }
 
 export default function Settings() {
-  const { refresh: refreshAuth } = useAuth();
+  const { refresh: refreshAuth, studioName } = useAuth();
   const toast = useToast();
   const { refreshSystem, system: workspaceSystem } = useWorkspace();
 
@@ -103,7 +103,8 @@ export default function Settings() {
       const d = await api('/api/settings');
       const s = d.settings || {};
       const next: FormState = {
-        studio_name: s.studio_name || 'CVG Network Studios',
+        owner_name: s.owner_name || '',
+        studio_name: s.studio_name || 'My Studio',
         default_aspect: s.default_aspect || '16:9',
         default_quality: s.default_quality || 'balanced',
         comfyui_url: s.comfyui_url || '',
@@ -325,9 +326,14 @@ export default function Settings() {
             <section className="card card-pad settings-section">
               <div className="panel-title"><h2><SettingsIcon size={16} />Studio preferences</h2></div>
               <div className="field">
+                <label className="label" htmlFor="st-owner">Your name</label>
+                <input id="st-owner" className="input" value={form.owner_name || ''} onChange={(e) => set('owner_name', e.target.value)} maxLength={60} placeholder="e.g. Alex" />
+                <div className="field-hint">Used in the welcome greeting on the Dashboard. Stored on this computer.</div>
+              </div>
+              <div className="field">
                 <label className="label" htmlFor="st-name">Studio name</label>
-                <input id="st-name" className="input" value={form.studio_name || ''} onChange={(e) => set('studio_name', e.target.value)} maxLength={80} />
-                <div className="field-hint">Shown in the sidebar and top bar. Default: CVG Network Studios.</div>
+                <input id="st-name" className="input" value={form.studio_name || ''} onChange={(e) => set('studio_name', e.target.value)} maxLength={60} placeholder="My Studio" />
+                <div className="field-hint">Shown in the sidebar, Dashboard, Guides and About. Leave empty for My Studio.</div>
               </div>
               <div className="form-grid">
                 <div className="field">
@@ -422,7 +428,7 @@ export default function Settings() {
                   {deviceLists.mics.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
                   {prefs.micId && !deviceLists.mics.some((d) => d.id === prefs.micId) && <option value={prefs.micId}>Saved microphone (not listed)</option>}
                 </select>
-                <div className="field-hint">Used for new recordings and voiceovers in Audio Editor, Audio Suite voiceover, Streaming Studio and voice capture. If the saved device is not connected, the system default is used.</div>
+                <div className="field-hint">Used for new recordings and voiceovers in Audio Editor, Audio Suite voiceover, MODUS Broadcast Studio and voice capture. If the saved device is not connected, the system default is used.</div>
               </div>
               <div className="field">
                 <label className="label" htmlFor="dev-cam"><span className="device-cap"><Camera size={12} />Camera</span></label>
@@ -431,7 +437,7 @@ export default function Settings() {
                   {deviceLists.cameras.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
                   {prefs.cameraId && !deviceLists.cameras.some((d) => d.id === prefs.cameraId) && <option value={prefs.cameraId}>Saved camera (not listed)</option>}
                 </select>
-                <div className="field-hint">Used for camera preview in Character Lab and Streaming Studio webcam sources unless a studio device is selected there.</div>
+                <div className="field-hint">Used for camera preview in Character Lab and MODUS Broadcast Studio webcam sources unless a studio device is selected there.</div>
               </div>
               <div className="field">
                 <label className="label" htmlFor="dev-out"><span className="device-cap"><Volume2 size={12} />Audio output</span></label>
@@ -440,7 +446,7 @@ export default function Settings() {
                   {deviceLists.speakers.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
                   {prefs.speakerId && !deviceLists.speakers.some((d) => d.id === prefs.speakerId) && <option value={prefs.speakerId}>Saved audio output (not listed)</option>}
                 </select>
-                <div className="field-hint">Used for Streaming Studio monitor playback. Other studios and the Media player use the system output.</div>
+                <div className="field-hint">Used for MODUS Broadcast Studio monitor playback. Other studios and the Media player use the system output.</div>
               </div>
             </div>
             {deviceLists.unsupported && (
@@ -651,7 +657,7 @@ export default function Settings() {
       {tab === 'about' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
           <section className="card card-pad settings-section">
-            <div className="eyebrow">CVG Network Studios</div>
+            <div className="eyebrow">{studioName || form.studio_name || 'My Studio'}</div>
             <h2 style={{ fontSize: 26, letterSpacing: '-0.04em', marginTop: 6 }}>MODUS<span className="accent">.</span></h2>
             <div className="fs-12 muted" style={{ letterSpacing: '0.12em', fontFamily: 'var(--font-mono)', marginTop: 4 }}>CREATE WITHOUT LIMITS.</div>
             <p className="fs-13 mt-12" style={{ color: 'var(--text-2)', lineHeight: 1.6 }}>

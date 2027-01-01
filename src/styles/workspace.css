@@ -66,6 +66,23 @@
 .dash-stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .dash-stats .metric { padding: 14px 15px; }
 .dash-cols { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+
+/* ---------- Dashboard: What's new ---------- */
+.dash-update-head { margin-bottom: 12px; }
+.dash-update-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 8px; font-family: var(--font-mono); font-size: 9.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+.dash-update-title { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.3; margin: 0; }
+.dash-update-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.dash-update-group { --du-k: var(--muted); min-width: 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px; background: rgba(12, 12, 12, 0.55); }
+.dash-update-new { --du-k: var(--accent); }
+.dash-update-fixed { --du-k: var(--warn); }
+.dash-update-updated { --du-k: #fc809d; }
+.dash-update-group-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-family: var(--font-mono); font-size: 9.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--du-k); }
+.dash-update-count { margin-left: auto; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--dim); font-weight: 500; letter-spacing: 0.04em; }
+.dash-update-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.dash-update-list li { position: relative; padding-left: 11px; font-size: 12px; line-height: 1.55; color: var(--text-2); overflow-wrap: anywhere; }
+.dash-update-list li::before { content: ''; position: absolute; left: 0; top: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--du-k); }
+.dash-update-more { display: inline-flex; align-items: center; gap: 4px; margin-top: 9px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.dash-update-more:hover { color: var(--accent); }
 .system-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .meter { height: 6px; border-radius: 99px; background: #1f1f1f; overflow: hidden; margin-top: 6px; }
 .meter > i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
@@ -204,6 +221,7 @@
 }
 @media (max-width: 1080px) {
   .dash-cols, .core-layout { grid-template-columns: 1fr; }
+  .dash-update-groups { grid-template-columns: 1fr; }
   .dash-hero-grid { grid-template-columns: 1fr; gap: 20px; }
   .role-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

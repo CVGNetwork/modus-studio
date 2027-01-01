@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Radio, Circle, Square, Plus, Trash2, Copy, ChevronUp, ChevronDown, Eye, EyeOff, Lock, Unlock,
   Monitor, Camera, Image as ImageIcon, Film, Type as TypeIcon, Mic, MicOff, Volume2, VolumeX, Headphones,
   Play, Pause, RotateCcw, RefreshCw, ExternalLink, Download, AlertTriangle, SlidersHorizontal, Layers, AudioLines,
   Keyboard, Crosshair, Puzzle, LayoutGrid, Maximize2, Minimize2, RadioTower, Sparkles, Check, Tv, Palette,
-  Megaphone, Gauge, Wrench, FileJson, FolderOpen, Upload, ChevronRight, CircleDot, Columns2, X,
+  Megaphone, Gauge, Wrench, FileJson, FolderOpen, Upload, ChevronRight, CircleDot, Columns2, X, Timer, LayoutTemplate, Info,
+  Settings as SettingsIcon, Bell, MessageSquare, Send, GripVertical, Shield, PanelLeftClose, PanelLeftOpen, Heart, UserCheck, Save, Paintbrush, Activity, DollarSign,
 } from 'lucide-react';
 import { PageHeader, Badge, Modal, AssetPicker, Toggle, InfoNote, Spinner, cx } from '../components/ui';
 import { api, formatBytes } from '../lib/api';
@@ -17,7 +18,14 @@ import {
   defaultRecordingName, loadStreamingConfig, mediaAudioCfg, newId, newSource, saveStreamingConfig,
   type MediaAudioCfg, type StreamAudioCfg, type StreamDestination, type StreamScene, type StreamSource, type StreamSourceType, type StreamingConfig,
 } from '../lib/streaming';
-import { sanitizeFilters, type StreamFilter } from '../lib/streamFilters';
+import { type StreamFilter } from '../lib/streamFilters';
+import { BROADCAST_PRESETS, type BroadcastPreset } from '../lib/broadcastPresets';
+import { parseBroadcastCollectionFile, type BroadcastImportResult } from '../lib/obsImport';
+import {
+  CREATOR_TABS, STUDIO_PANELS, defaultModeLayout, loadStudioUi, matchesShortcut, newId as newUiId, parseWorkspaceLayoutsFile, saveStudioUi,
+  serializeWorkspaceLayouts, shortcutFromKeyboardEvent, shortcutLabel, type SavedStudioLayout, type StreamingMode,
+  type StudioModeLayout, type StudioPanelId, type StudioUiState,
+} from '../lib/streamingUi';
 import StreamFiltersPanel from '../components/streaming/StreamFiltersPanel';
 import StreamPluginsPanel from '../components/streaming/StreamPluginsPanel';
 import '../styles/streaming.css';
@@ -66,6 +74,8 @@ function sourceIcon(type: StreamSourceType) {
   if (type === 'color') return Palette;
   if (type === 'alert') return Sparkles;
   if (type === 'goal') return Gauge;
+  if (type === 'countdown') return Timer;
+  if (type === 'chat') return MessageSquare;
   if (type === 'display') return Monitor;
   if (type === 'camera') return Camera;
   if (type === 'image') return ImageIcon;
@@ -114,47 +124,21 @@ const OBS_PROFILES = [
   { id: '480p30', label: '480p30 · 1.5 Mbps', width: 854, height: 480, fps: 30, bitrateKbps: 1500, preset: 'superfast', keyframeSec: 2 },
 ];
 
-const ALERT_PRESETS: Record<'follow' | 'sub' | 'donation' | 'raid', { title: string; subtitle: string }> = {
+type AlertKind = 'follow' | 'sub' | 'member' | 'donation' | 'raid';
+const ALERT_PRESETS: Record<AlertKind, { title: string; subtitle: string }> = {
   follow: { title: 'NEW FOLLOWER', subtitle: 'streamfan_42 just followed!' },
   sub: { title: 'NEW SUBSCRIBER', subtitle: 'MODUS_Pro subscribed for 6 months!' },
+  member: { title: 'NEW MEMBER', subtitle: 'PixelPal joined the channel membership!' },
   donation: { title: 'NEW TIP', subtitle: '$25.00 from NightOwl' },
   raid: { title: 'INCOMING RAID', subtitle: 'PixelPirates raided with 42 viewers!' },
 };
-
-const COLLECTION_TYPES = ['display', 'camera', 'image', 'media', 'text', 'color', 'alert', 'goal'];
-
-function parseCollectionFile(text: string): { scenes: StreamScene[]; activeSceneId: string } {
-  let data: any;
-  try { data = JSON.parse(text); } catch { throw new Error('The file is not valid JSON.'); }
-  if (!data || data.kind !== 'modus-stream-collection' || !Array.isArray(data.scenes)) {
-    throw new Error('This is not a MODUS stream collection file. Use a file exported from this studio.');
-  }
-  const num = (v: any, min: number, max: number, fallback: number) => {
-    const n = Number(v);
-    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
-  };
-  const scenes: StreamScene[] = data.scenes.slice(0, 24).map((s: any, si: number) => ({
-    id: String(s?.id || newId('scene')).slice(0, 60),
-    name: String(s?.name || `Scene ${si + 1}`).slice(0, 60),
-    sources: (Array.isArray(s?.sources) ? s.sources : []).slice(0, 60)
-      .filter((x: any) => x && typeof x === 'object' && COLLECTION_TYPES.includes(x.type))
-      .map((x: any): StreamSource => ({
-        ...x,
-        id: String(x.id || newId('src')).slice(0, 60),
-        name: String(x.name || SOURCE_LABELS[x.type as StreamSourceType] || 'Source').slice(0, 60),
-        type: x.type,
-        visible: x.visible !== false,
-        locked: Boolean(x.locked),
-        x: num(x.x, -1, 1.5, 0.1), y: num(x.y, -1, 1.5, 0.1),
-        w: num(x.w, 0.02, 2, 0.4), h: num(x.h, 0.02, 2, 0.3),
-        opacity: num(x.opacity, 0, 1, 1),
-        fit: ['contain', 'cover', 'stretch'].includes(x.fit) ? x.fit : 'contain',
-        filters: sanitizeFilters(x.filters),
-      })),
-  }));
-  if (!scenes.length) throw new Error('The collection has no scenes.');
-  const activeSceneId = scenes.some((s) => s.id === data.activeSceneId) ? data.activeSceneId : scenes[0].id;
-  return { scenes, activeSceneId };
+const PANEL_TITLES: Record<StudioPanelId, string> = Object.fromEntries(STUDIO_PANELS.map((p) => [p.id, p.label])) as Record<StudioPanelId, string>;
+const PRIMARY_DOCKS: Record<StreamingMode, StudioPanelId[]> = {
+  obs: ['scenes', 'sources', 'mixer', 'controls'],
+  streamlabs: ['scenes', 'sources', 'mixer'],
+};
+function defaultFloatRect(id: StudioPanelId, index: number) {
+  return { x: 70 + (index % 5) * 34, y: 96 + (index % 6) * 28, w: 430, h: 350 };
 }
 
 type ProjectorSource = 'program' | 'preview';
@@ -224,7 +208,7 @@ function IconButton({ label, onClick, active, warn, disabled, children }: {
 }
 
 export default function StreamingPage() {
-  const { canWrite } = useAuth();
+  const { canWrite, user, studioName } = useAuth();
   const { activeProjectId } = useWorkspace();
   const toast = useToast();
   const toastRef = useRef(toast);
@@ -309,6 +293,29 @@ export default function StreamingPage() {
   const projectorPopupRef = useRef<Window | null>(null);
 
   const collectionInputRef = useRef<HTMLInputElement>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [importPreview, setImportPreview] = useState<{ fileName: string; result: BroadcastImportResult } | null>(null);
+  const [sysStats, setSysStats] = useState<any>(null);
+
+  // Dual interface state: OBS Studio Mode and Streamlabs Mode share the streaming config above.
+  const [ui, setUi] = useState<StudioUiState>(() => loadStudioUi());
+  const uiRef = useRef(ui);
+  uiRef.current = ui;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<'interface' | 'workspace' | 'layouts'>('interface');
+  const [shortcutRecording, setShortcutRecording] = useState(false);
+  const [layoutName, setLayoutName] = useState('');
+  const [layoutMsg, setLayoutMsg] = useState('');
+  const layoutFileRef = useRef<HTMLInputElement>(null);
+  const [slRailActive, setSlRailActive] = useState('preview');
+  const [chatUser, setChatUser] = useState('Streamer');
+  const [chatText, setChatText] = useState('');
+  const obsStudioSavedRef = useRef(false);
+  const floatDragRef = useRef<{ id: StudioPanelId; mode: StreamingMode; px: number; py: number; x: number; y: number } | null>(null);
+  const splitDragRef = useRef<{ kind: 'dock' | 'right'; mode: StreamingMode; start: number; value: number } | null>(null);
+  const interfaceMode = ui.mode;
+  const modeLayout = ui.layouts[interfaceMode];
+  const slView = interfaceMode === 'streamlabs';
 
   const snapGridRef = useRef(snapGrid);
   snapGridRef.current = snapGrid;
@@ -328,13 +335,13 @@ export default function StreamingPage() {
   previewSceneIdRef.current = previewSceneId;
   const editSceneIdRef = useRef(config.activeSceneId);
   const modalOpenRef = useRef(false);
-  modalOpenRef.current = picker.open || goLiveOpen || shortcutsOpen || pluginsOpen || multiviewOpen || projectorOpen || Boolean(obsMenu);
+  modalOpenRef.current = picker.open || goLiveOpen || shortcutsOpen || pluginsOpen || multiviewOpen || projectorOpen || templateOpen || settingsOpen || Boolean(importPreview) || Boolean(obsMenu);
   const actionsRef = useRef<{
     launch: (opts: { live: boolean; record: boolean; destinations?: StreamDestination[] }) => Promise<boolean>;
     stopStream: () => Promise<void>;
     goToScene: (id: string, hardCut?: boolean) => void;
     transitionToPreview: () => void;
-    triggerAlert: (kind: 'follow' | 'sub' | 'donation' | 'raid') => void;
+    triggerAlert: (kind: AlertKind) => void;
     toggleStudioMode: () => void;
     toggleMultiview: () => void;
   }>({ launch: async () => false, stopStream: async () => {}, goToScene: () => {}, transitionToPreview: () => {}, triggerAlert: () => {}, toggleStudioMode: () => {}, toggleMultiview: () => {} });
@@ -522,7 +529,7 @@ export default function StreamingPage() {
     return () => window.clearInterval(timer);
   }, [projectorPopoutOpen]);
 
-  // Close the projector window if Streaming Studio goes away.
+  // Close the projector window if MODUS Broadcast Studio goes away.
   useEffect(() => () => {
     try { projectorPopupRef.current?.close(); } catch { /* ignore */ }
   }, []);
@@ -553,6 +560,20 @@ export default function StreamingPage() {
       }
     });
     return () => { cancelled = true; };
+  }, []);
+
+  // Read real CPU and memory readings from the local server for the Stats dock.
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const d = await api('/api/system');
+        if (!cancelled) setSysStats(d.system || null);
+      } catch { /* keep the last reading */ }
+    };
+    void load();
+    const timer = window.setInterval(load, 10000);
+    return () => { cancelled = true; window.clearInterval(timer); };
   }, []);
 
   // Poll the local server while a session runs (real encoder stats and errors).
@@ -797,7 +818,13 @@ export default function StreamingPage() {
     }
   }
 
-  function toggleStudioMode() { setStudio(!studioModeRef.current); }
+  function toggleStudioMode() {
+    if (uiRef.current.mode === 'streamlabs') {
+      toastRef.current.info('Studio Mode is an OBS Studio Mode workflow. Switch to OBS Studio Mode to use Preview and Program.');
+      return;
+    }
+    setStudio(!studioModeRef.current);
+  }
   function toggleMultiview() { setMultiviewOpen((v) => !v); }
 
   function selectScene(id: string) {
@@ -873,9 +900,9 @@ export default function StreamingPage() {
     setAddOpen(false);
   }
 
-  function addWidgetSource(kind: 'alert' | 'goal') {
+  function addWidgetSource(kind: 'alert' | 'goal' | 'countdown' | 'chat') {
     if (!canWrite) { toast.error('Your role has read-only access.'); return; }
-    appendSource(newSource(kind));
+    appendSource(newSource(kind, { widgetAccent: uiRef.current.layouts.streamlabs.accent }));
     setAddOpen(false);
   }
 
@@ -1267,7 +1294,7 @@ export default function StreamingPage() {
   }
 
   // ---------- Streamlabs-style widgets, profiles, collection import and projector ----------
-  function triggerAlertKind(kind: 'follow' | 'sub' | 'donation' | 'raid') {
+  function triggerAlertKind(kind: AlertKind) {
     if (!canWrite) { toast.error('Your role has read-only access.'); return; }
     const c = configRef.current;
     const sceneId = c.activeSceneId;
@@ -1294,8 +1321,8 @@ export default function StreamingPage() {
 
   function exportCollection() {
     const payload = {
-      kind: 'modus-stream-collection',
-      version: 1,
+      kind: 'modus-broadcast-collection',
+      version: 2,
       exportedAt: new Date().toISOString(),
       activeSceneId: config.activeSceneId,
       scenes: config.scenes,
@@ -1305,7 +1332,7 @@ export default function StreamingPage() {
     const a = document.createElement('a');
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
     a.href = url;
-    a.download = `modus-stream-collection-${stamp}.json`;
+    a.download = `modus-broadcast-collection-${stamp}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1316,18 +1343,42 @@ export default function StreamingPage() {
   async function onCollectionFile(file: File | null | undefined) {
     if (!file) return;
     try {
-      const parsed = parseCollectionFile(await file.text());
-      const firstId = parsed.scenes.find((s) => s.id === parsed.activeSceneId)?.sources[0]?.id || null;
-      setConfig((c) => ({ ...c, scenes: parsed.scenes, activeSceneId: parsed.activeSceneId, selectedSourceId: firstId }));
-      setStudioMode(false);
-      studioModeRef.current = false;
-      setPreviewSceneId(parsed.activeSceneId);
-      setCaptureLive({});
-      setSourceStatus({});
-      toast.success(`Imported ${parsed.scenes.length} scenes. Restart any Screen or Webcam captures before going live.`);
+      const parsed = parseBroadcastCollectionFile(await file.text());
+      setImportPreview({ fileName: file.name, result: parsed });
     } catch (e: any) {
-      toast.error(e?.message || 'The collection could not be imported.');
+      toast.error(e?.message || 'The collection could not be read.');
     }
+  }
+
+  function applyImport() {
+    if (!importPreview || !canWrite) return;
+    const parsed = importPreview.result;
+    const firstId = parsed.scenes.find((s) => s.id === parsed.activeSceneId)?.sources[0]?.id || null;
+    setConfig((c) => ({ ...c, scenes: parsed.scenes, activeSceneId: parsed.activeSceneId, selectedSourceId: firstId }));
+    setStudioMode(false);
+    studioModeRef.current = false;
+    setPreviewSceneId(parsed.activeSceneId);
+    setCaptureLive({});
+    setSourceStatus({});
+    setImportPreview(null);
+    const r = parsed.report;
+    toast.success(`Imported ${r.scenesImported} scene${r.scenesImported === 1 ? '' : 's'} and ${r.sourcesImported} source${r.sourcesImported === 1 ? '' : 's'}${r.unsupported.length ? ` · ${r.unsupported.length} not imported` : ''}.`);
+  }
+
+  function applyPreset(preset: BroadcastPreset) {
+    if (!canWrite) { toast.error('Your role has read-only access.'); return; }
+    if (activeSessionRef.current) { toast.info('Stop the active stream or recording before you replace the scenes.'); return; }
+    const scenes = preset.scenes();
+    const first = scenes[0];
+    const selected = first?.sources[0]?.id || null;
+    setConfig((c) => ({ ...c, scenes, activeSceneId: first.id, selectedSourceId: selected }));
+    setStudioMode(false);
+    studioModeRef.current = false;
+    setPreviewSceneId(first.id);
+    setCaptureLive({});
+    setSourceStatus({});
+    setTemplateOpen(false);
+    toast.success(`Loaded the ${preset.name} template with ${scenes.length} scene${scenes.length === 1 ? '' : 's'}. Start any screen or camera captures before going live.`);
   }
 
   // ---------- Projector: screen select, pop-out window and fullscreen ----------
@@ -1370,7 +1421,7 @@ export default function StreamingPage() {
   }
 
   async function toggleProjector() {
-    // While full screen, the Projector button returns to Streaming Studio.
+    // While full screen, the Projector button returns to MODUS Broadcast Studio.
     if (document.fullscreenElement) {
       try { await document.exitFullscreen(); } catch { /* ignore */ }
       return;
@@ -1617,15 +1668,357 @@ export default function StreamingPage() {
     return '';
   }
 
+  // ---------- Dual interface helpers (OBS Studio Mode / Streamlabs Mode) ----------
+  const activeChatSource = activeScene?.sources.find((s) => s.type === 'chat') || null;
+  const sceneChatSource = editScene?.sources.find((s) => s.type === 'chat') || null;
+  const goalSources = (editScene?.sources || []).filter((s) => s.type === 'goal');
+  const countdownSources = (editScene?.sources || []).filter((s) => s.type === 'countdown');
+  const alertSources = (editScene?.sources || []).filter((s) => s.type === 'alert');
+
+  function updateLayout(updater: (layout: StudioModeLayout) => StudioModeLayout, mode: StreamingMode = uiRef.current.mode) {
+    setUi((prev) => ({ ...prev, layouts: { ...prev.layouts, [mode]: updater(prev.layouts[mode]) } }));
+  }
+
+  function switchInterfaceMode(next: StreamingMode, opts?: { silent?: boolean }) {
+    const cur = uiRef.current;
+    if (cur.mode === next) return;
+    setObsMenu(null);
+    setShortcutRecording(false);
+    // Studio Mode is an OBS-only preview workflow. Turn it off without touching Program,
+    // and restore it when the user returns to OBS Studio Mode during the same session.
+    if (next === 'streamlabs') {
+      if (studioModeRef.current) {
+        obsStudioSavedRef.current = true;
+        setStudio(false);
+      }
+    } else if (obsStudioSavedRef.current) {
+      obsStudioSavedRef.current = false;
+      setStudio(true);
+    }
+    setUi((prev) => ({ ...prev, mode: next }));
+    if (!opts?.silent) {
+      toastRef.current.info(next === 'obs'
+        ? 'OBS Studio Mode is on. Scenes, sources, audio and stream settings did not change.'
+        : 'Streamlabs Mode is on. Scenes, sources, audio and stream settings did not change.');
+    }
+  }
+
+  function resetCurrentLayout(mode: StreamingMode = uiRef.current.mode) {
+    setUi((prev) => ({ ...prev, layouts: { ...prev.layouts, [mode]: defaultModeLayout(mode) } }));
+    setLayoutMsg(`${mode === 'obs' ? 'OBS Studio' : 'Streamlabs'} layout reset to its default. Scenes and stream settings were not changed.`);
+    toastRef.current.success(`${mode === 'obs' ? 'OBS Studio' : 'Streamlabs'} layout reset to default.`);
+  }
+
+  function dockPanel(id: StudioPanelId) {
+    updateLayout((l) => ({ ...l, floating: l.floating.filter((x) => x !== id) }));
+  }
+
+  function floatPanel(id: StudioPanelId) {
+    updateLayout((l) => {
+      if (l.floating.includes(id)) return l;
+      return {
+        ...l,
+        hidden: l.hidden.filter((x) => x !== id),
+        floating: [...l.floating, id],
+        floatingPos: { ...l.floatingPos, [id]: l.floatingPos[id] || defaultFloatRect(id, l.dockOrder.indexOf(id)) },
+      };
+    });
+  }
+
+  function togglePanelHidden(id: StudioPanelId) {
+    updateLayout((l) => l.hidden.includes(id)
+      ? { ...l, hidden: l.hidden.filter((x) => x !== id) }
+      : { ...l, hidden: [...l.hidden, id], floating: l.floating.filter((x) => x !== id) });
+  }
+
+  function startFloatDrag(e: ReactPointerEvent, id: StudioPanelId) {
+    if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    e.preventDefault();
+    const mode = uiRef.current.mode;
+    const l = uiRef.current.layouts[mode];
+    const rect = l.floatingPos[id] || defaultFloatRect(id, l.dockOrder.indexOf(id));
+    const px = e.clientX;
+    const py = e.clientY;
+    floatDragRef.current = { id, mode, px, py, x: rect.x, y: rect.y };
+    const move = (ev: PointerEvent) => {
+      const d = floatDragRef.current;
+      if (!d) return;
+      const nx = Math.round(Math.max(-rect.w + 120, Math.min(window.innerWidth - 100, d.x + ev.clientX - d.px)));
+      const ny = Math.round(Math.max(0, Math.min(window.innerHeight - 48, d.y + ev.clientY - d.py)));
+      updateLayout((cur) => ({ ...cur, floatingPos: { ...cur.floatingPos, [d.id]: { ...rect, x: nx, y: ny } } }), d.mode);
+    };
+    const up = () => {
+      floatDragRef.current = null;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  function startSplitDrag(e: ReactPointerEvent, kind: 'dock' | 'right') {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const mode = uiRef.current.mode;
+    const l = uiRef.current.layouts[mode];
+    const start = kind === 'dock' ? e.clientY : e.clientX;
+    const value = kind === 'dock' ? l.dockHeight : l.rightWidth;
+    splitDragRef.current = { kind, mode, start, value };
+    const move = (ev: PointerEvent) => {
+      const d = splitDragRef.current;
+      if (!d) return;
+      if (d.kind === 'dock') {
+        const next = Math.round(clamp(d.value + ev.clientY - d.start, 170, 480));
+        updateLayout((cur) => ({ ...cur, dockHeight: next }), d.mode);
+      } else {
+        const next = Math.round(clamp(d.value - (ev.clientX - d.start), 280, 540));
+        updateLayout((cur) => ({ ...cur, rightWidth: next }), d.mode);
+      }
+    };
+    const up = () => {
+      splitDragRef.current = null;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  function saveCurrentLayout() {
+    const cur = uiRef.current;
+    const mode = cur.mode;
+    const name = (layoutName.trim() || `${mode === 'obs' ? 'OBS Studio' : 'Streamlabs'} layout ${cur.savedLayouts.filter((s) => s.mode === mode).length + 1}`).slice(0, 48);
+    const entry: SavedStudioLayout = {
+      id: newUiId('lay'),
+      name,
+      mode,
+      layout: JSON.parse(JSON.stringify(cur.layouts[mode])) as StudioModeLayout,
+      savedAt: Date.now(),
+    };
+    setUi((prev) => ({ ...prev, savedLayouts: [entry, ...prev.savedLayouts].slice(0, 30) }));
+    setLayoutName('');
+    setLayoutMsg(`Saved workspace layout "${name}" for ${mode === 'obs' ? 'OBS Studio Mode' : 'Streamlabs Mode'}.`);
+    toastRef.current.success(`Saved workspace layout "${name}".`);
+  }
+
+  function applySavedLayout(entry: SavedStudioLayout) {
+    const cur = uiRef.current;
+    if (cur.mode !== entry.mode) switchInterfaceMode(entry.mode, { silent: true });
+    setUi((prev) => ({ ...prev, mode: entry.mode, layouts: { ...prev.layouts, [entry.mode]: JSON.parse(JSON.stringify(entry.layout)) as StudioModeLayout } }));
+    toastRef.current.success(`Applied workspace layout "${entry.name}" in ${entry.mode === 'obs' ? 'OBS Studio Mode' : 'Streamlabs Mode'}.`);
+  }
+
+  function deleteSavedLayout(id: string) {
+    setUi((prev) => ({ ...prev, savedLayouts: prev.savedLayouts.filter((s) => s.id !== id) }));
+  }
+
+  function exportWorkspaceLayouts() {
+    try {
+      const blob = new Blob([serializeWorkspaceLayouts(uiRef.current)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'modus-broadcast-workspace-layouts.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+      setLayoutMsg('Exported workspace layouts to modus-broadcast-workspace-layouts.json. Scenes, sources and stream keys are not in this file.');
+    } catch {
+      toastRef.current.error('Could not export workspace layouts.');
+    }
+  }
+
+  async function importWorkspaceLayoutsFile(file: File | undefined) {
+    if (!file) return;
+    const text = await file.text();
+    const parsed = parseWorkspaceLayoutsFile(text);
+    if ('error' in parsed) {
+      setLayoutMsg(parsed.error);
+      toastRef.current.error(parsed.error);
+      return;
+    }
+    const incomingCount = parsed.savedLayouts.filter((sl) => !uiRef.current.savedLayouts.some((x) => x.id === sl.id || (x.name === sl.name && x.mode === sl.mode))).length;
+    setUi((prev) => {
+      const incoming = parsed.savedLayouts.filter((sl) => !prev.savedLayouts.some((x) => x.id === sl.id || (x.name === sl.name && x.mode === sl.mode)));
+      return { ...prev, layouts: parsed.currentLayouts, savedLayouts: [...incoming, ...prev.savedLayouts].slice(0, 30) };
+    });
+    setLayoutMsg(`Imported workspace layouts for OBS Studio Mode and Streamlabs Mode. Added ${incomingCount} new saved layout(s). Scenes, sources and stream keys did not change.`);
+    toastRef.current.success('Imported workspace layouts. Stream settings did not change.');
+  }
+
+  function toggleBlockedUser(name: string) {
+    const clean = name.trim().slice(0, 24);
+    if (!clean) return;
+    updateLayout((l) => ({
+      ...l,
+      blockedChatUsers: l.blockedChatUsers.some((u) => u.toLowerCase() === clean.toLowerCase())
+        ? l.blockedChatUsers.filter((u) => u.toLowerCase() !== clean.toLowerCase())
+        : [...l.blockedChatUsers, clean].slice(0, 30),
+    }), 'streamlabs');
+  }
+
+  function sendChatMessage(sourceId: string) {
+    if (!canWrite) { toast.error('Your role has read-only access.'); return; }
+    const text = chatText.trim().slice(0, 200);
+    const user = (chatUser.trim() || 'Streamer').slice(0, 24);
+    if (!text) return;
+    const l = uiRef.current.layouts.streamlabs;
+    if (l.blockedChatUsers.some((u) => u.toLowerCase() === user.toLowerCase())) {
+      toast.info(`${user} is blocked in local chat moderation. Unblock the user to send messages.`);
+      return;
+    }
+    const accent = /^#[0-9a-f]{6}$/i.test(l.accent) ? l.accent : '#2fe0b4';
+    const now = Date.now();
+    const msg = { id: newUiId('msg'), user, text, accent, at: now };
+    const next: { id: string; user: string; text: string; accent: string; at: number }[] = [msg];
+    if (l.chatBot && text.startsWith('!')) {
+      const cmd = text.toLowerCase();
+      const reply = cmd === '!commands' ? 'Local commands: !hello, !goal, !commands'
+        : cmd === '!hello' ? `Hello ${user}! MODUS local chat bot is on.`
+          : cmd.startsWith('!goal') ? 'Update the Goal Bar in Creator → Alerts or from the goal source properties.'
+            : 'MODUS local chat bot: try !hello or !commands.';
+      next.push({ id: newUiId('msg'), user: 'MODUS Bot', text: reply, accent: '#ff6671', at: now + 1 });
+    }
+    setConfig((cur) => ({
+      ...cur,
+      scenes: cur.scenes.map((sc) => sc.sources.some((s) => s.id === sourceId)
+        ? { ...sc, sources: sc.sources.map((s) => s.id === sourceId ? { ...s, chatMessages: [...(s.chatMessages || []), ...next].slice(-30) } : s) }
+        : sc),
+    }));
+    setChatText('');
+  }
+
+  function deleteChatMessage(sourceId: string, messageId: string) {
+    if (!canWrite) return;
+    patchSource(sourceId, { chatMessages: ((sceneChatSource?.id === sourceId ? sceneChatSource?.chatMessages : activeChatSource?.chatMessages) || []).filter((m) => m.id !== messageId) });
+  }
+
+  function clearChatMessages(sourceId: string) {
+    if (!canWrite) return;
+    patchSource(sourceId, { chatMessages: [] });
+  }
+
+  function scrollToPanel(id: StudioPanelId) {
+    const host = document.querySelector(`[data-panel="${id}"]`) as HTMLElement | null;
+    host?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function railAction(action: string) {
+    setSlRailActive(action);
+    if (action === 'scenes') scrollToPanel('scenes');
+    else if (action === 'sources') scrollToPanel('sources');
+    else if (action === 'mixer') scrollToPanel('mixer');
+    else if (action === 'alerts') { updateLayout((l) => ({ ...l, creatorTab: 'alerts', hidden: l.hidden.filter((x) => x !== 'widgets') }), 'streamlabs'); }
+    else if (action === 'activity') updateLayout((l) => ({ ...l, creatorTab: 'activity' }), 'streamlabs');
+    else if (action === 'chat') updateLayout((l) => ({ ...l, creatorTab: 'chat' }), 'streamlabs');
+    else if (action === 'health') updateLayout((l) => ({ ...l, creatorTab: 'health' }), 'streamlabs');
+    else if (action === 'dashboard') updateLayout((l) => ({ ...l, creatorTab: 'dashboard' }), 'streamlabs');
+    else if (action === 'settings') { setSettingsTab('workspace'); setSettingsOpen(true); }
+    else if (action === 'obs') switchInterfaceMode('obs');
+  }
+
+  function modeSelector(compact = false) {
+    return (
+      <div className={cx('st-mode-switch', compact && 'is-compact')} role="group" aria-label="Interface mode" data-testid="interface-selector">
+        <button type="button" className={cx('st-mode-btn', interfaceMode === 'obs' && 'active')} aria-pressed={interfaceMode === 'obs'} onClick={() => switchInterfaceMode('obs')} title="OBS Studio Mode layout: menu bar, preview on top, docked panels below and a status bar">
+          <Columns2 size={13} /><span>OBS Studio Mode</span>
+        </button>
+        <button type="button" className={cx('st-mode-btn', interfaceMode === 'streamlabs' && 'active')} aria-pressed={interfaceMode === 'streamlabs'} onClick={() => switchInterfaceMode('streamlabs')} title="Streamlabs Mode layout: icon rail, top toolbar, activity feed, creator dashboard and chat">
+          <Sparkles size={13} /><span>Streamlabs Mode</span>
+        </button>
+      </div>
+    );
+  }
+
+  function dockHost(id: StudioPanelId, content: ReactNode) {
+    const l = modeLayout;
+    const floating = l.floating.includes(id);
+    const hidden = l.hidden.includes(id);
+    const idx = l.dockOrder.indexOf(id);
+    const primary = PRIMARY_DOCKS[interfaceMode].includes(id);
+    const rect = l.floatingPos[id] || defaultFloatRect(id, idx);
+    const style: CSSProperties = floating
+      ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h, order: 50 + idx }
+      : { order: 10 + (idx < 0 ? 50 : idx) };
+    return (
+      <div
+        key={id}
+        className={cx('st-dock-host', `st-host-${id}`, primary && 'is-primary-dock', hidden && 'is-hidden', floating && 'is-floating')}
+        data-panel={id}
+        data-testid={`dock-${id}`}
+        style={style}
+      >
+        {floating && (
+          <div className="st-float-bar" onPointerDown={(e) => startFloatDrag(e, id)} title="Drag to move this floating panel">
+            <GripVertical size={13} /><span>{PANEL_TITLES[id]} · floating</span>
+            <button type="button" onClick={() => dockPanel(id)} title="Dock this panel back into the layout"><PanelLeftClose size={12} />Dock</button>
+          </div>
+        )}
+        {content}
+      </div>
+    );
+  }
+
+  function updateGoal(sourceId: string, patch: Partial<StreamSource>) {
+    if (!canWrite) return;
+    patchSource(sourceId, patch);
+  }
+
+  const pageStyle = {
+    '--st-preview-w': `${modeLayout.previewPct}%`,
+    '--st-dock-h': `${modeLayout.dockHeight}px`,
+    '--st-right-w': `${modeLayout.rightWidth}px`,
+    '--sl-accent': modeLayout.accent,
+  } as CSSProperties;
+
+  useEffect(() => { saveStudioUi(ui); }, [ui]);
+
+  // Configurable keyboard shortcut: switch interface mode without stopping the stream.
+  useEffect(() => {
+    if (shortcutRecording) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || isEditableTarget(e.target) || modalOpenRef.current) return;
+      if (!matchesShortcut(e, ui.modeShortcut)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      switchInterfaceMode(uiRef.current.mode === 'obs' ? 'streamlabs' : 'obs');
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ui.modeShortcut, shortcutRecording]);
+
+  useEffect(() => {
+    if (!shortcutRecording) return;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') { setShortcutRecording(false); return; }
+      const combo = shortcutFromKeyboardEvent(e);
+      if (!combo) return;
+      setUi((prev) => ({ ...prev, modeShortcut: combo }));
+      setShortcutRecording(false);
+      toastRef.current.success(`Interface switch shortcut set to ${shortcutLabel(combo)}.`);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [shortcutRecording]);
+
   return (
-    <div className="page streaming-page">
+    <div
+      className={cx('page streaming-page', `mode-${interfaceMode}`, modeLayout.railCollapsed && 'st-rail-collapsed', modeLayout.rightCollapsed && 'st-right-collapsed')}
+      style={pageStyle}
+      data-interface-mode={interfaceMode}
+    >
       <PageHeader
-        eyebrow="PRODUCE · STREAMING STUDIO · OBS-STYLE WORKSPACE"
-        title="Streaming Studio"
+        eyebrow="PRODUCE · MODUS BROADCAST STUDIO"
+        title="MODUS Broadcast Studio"
         icon={<Radio size={20} />}
-        subtitle="An OBS- and Streamlabs-style production workspace: scenes, sources and filters, Studio Mode preview, Multiview, Alert and Goal widgets, mixed audio and real multistreaming to up to six RTMP targets from one FFmpeg encode. Record the same program to your Asset Library."
+        subtitle="A broadcast production workspace with OBS-style scenes, sources, Studio Mode and Multiview, Streamlabs-style widgets, real audio filters and mixer, local recording, OBS scene collection import and multistreaming to six RTMP targets from one FFmpeg encode. Record the same program to your Asset Library."
         actions={
           <>
+            {modeSelector()}
             <div className={cx('st-status-pill', activeSession && 'on-air')} data-testid="stream-status">
               {activeSession ? <span className="st-live-dot" /> : <span className="st-idle-dot" />}
               <span>{activeSession ? (activeSession.live && activeSession.record ? 'Live + rec' : activeSession.live ? 'Live' : 'Recording') : 'Offline'}</span>
@@ -1655,22 +2048,45 @@ export default function StreamingPage() {
         accept=".json,application/json"
         className="st-hidden-file"
         onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value = ''; void onCollectionFile(f); }}
-        aria-label="Import stream collection file"
+        aria-label="Import OBS or MODUS scene collection file"
+      />
+      <input
+        ref={layoutFileRef}
+        type="file"
+        accept=".json,application/json"
+        className="st-hidden-file"
+        onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value = ''; void importWorkspaceLayoutsFile(f); }}
+        aria-label="Import MODUS workspace layouts file"
       />
 
       {obsMenu && <div className="st-menu-scrim" onClick={() => setObsMenu(null)} aria-hidden="true" />}
       <div className="st-obsbar" data-testid="obs-bar">
-        <div className="st-obsbar-brand"><RadioTower size={14} /><span>OBS-STYLE WORKSPACE</span></div>
+        <div className="st-obsbar-brand"><RadioTower size={14} /><span>MODUS BROADCAST STUDIO</span></div>
         <nav className="st-menubar" aria-label="Studio menus">
           <div className="st-menu-wrap">
             <button type="button" className={cx('st-menubar-btn', obsMenu === 'file' && 'open')} onClick={() => setObsMenu((m) => m === 'file' ? null : 'file')} aria-expanded={obsMenu === 'file'}>File</button>
             {obsMenu === 'file' && (
               <div className="st-menu" role="menu">
-                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { exportCollection(); setObsMenu(null); }}><FileJson size={13} />Export scene collection (.json)</button>
-                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); collectionInputRef.current?.click(); }}><FolderOpen size={13} />Import scene collection…</button>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setTemplateOpen(true); setObsMenu(null); }}><LayoutTemplate size={13} />New from template…</button>
                 <div className="st-menu-sep" />
-                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { saveStreamingConfig(config); setObsMenu(null); toast.success('Studio saved in this browser.'); }}><Check size={13} />Save studio now</button>
-                <div className="st-menu-note">Exports include scenes, sources, filters and transitions. Stream keys and destinations are never exported.</div>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { exportCollection(); setObsMenu(null); }}><FileJson size={13} />Export scene collection (.json)</button>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); collectionInputRef.current?.click(); }}><FolderOpen size={13} />Import OBS / MODUS scene collection…</button>
+                <div className="st-menu-sep" />
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { saveStreamingConfig(config); setObsMenu(null); toast.success('Broadcast Studio saved in this browser.'); }}><Check size={13} />Save studio now</button>
+                <div className="st-menu-note">Exports include scenes, sources, filters and transitions. Stream keys and destinations are never exported. OBS import opens a review before it replaces your scenes and never changes OBS or Streamlabs files.</div>
+              </div>
+            )}
+          </div>
+          <div className="st-menu-wrap">
+            <button type="button" className={cx('st-menubar-btn', obsMenu === 'edit' && 'open')} onClick={() => setObsMenu((m) => m === 'edit' ? null : 'edit')} aria-expanded={obsMenu === 'edit'}>Edit</button>
+            {obsMenu === 'edit' && (
+              <div className="st-menu" role="menu">
+                <button type="button" className="st-menu-item" role="menuitem" disabled={!canWrite} onClick={() => { duplicateScene(); setObsMenu(null); }}><Copy size={13} />Duplicate current scene</button>
+                <button type="button" className="st-menu-item" role="menuitem" disabled={!canWrite || !selectedSource} onClick={() => { if (selectedSource) duplicateSource(selectedSource); setObsMenu(null); }}><Copy size={13} />Duplicate selected source</button>
+                <button type="button" className="st-menu-item" role="menuitem" disabled={!canWrite || !selectedSource} onClick={() => { if (selectedSource) removeSource(selectedSource.id); setObsMenu(null); }}><Trash2 size={13} />Delete selected source</button>
+                <div className="st-menu-sep" />
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); setSettingsTab('workspace'); setSettingsOpen(true); }}><SettingsIcon size={13} />Layout and docks…</button>
+                <div className="st-menu-note">Edits change the shared scenes and sources used by both OBS Studio Mode and Streamlabs Mode.</div>
               </div>
             )}
           </div>
@@ -1678,12 +2094,39 @@ export default function StreamingPage() {
             <button type="button" className={cx('st-menubar-btn', obsMenu === 'view' && 'open')} onClick={() => setObsMenu((m) => m === 'view' ? null : 'view')} aria-expanded={obsMenu === 'view'}>View</button>
             {obsMenu === 'view' && (
               <div className="st-menu" role="menu">
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); switchInterfaceMode('streamlabs'); }}><Sparkles size={13} />Switch to Streamlabs Mode <kbd>{shortcutLabel(ui.modeShortcut)}</kbd></button>
+                <div className="st-menu-sep" />
                 <button type="button" className="st-menu-item" role="menuitemcheckbox" aria-checked={studioMode} onClick={() => { toggleStudioMode(); setObsMenu(null); }}><span className="st-menu-check">{studioMode && <Check size={12} />}</span>Studio Mode <kbd>O</kbd></button>
                 <button type="button" className="st-menu-item" role="menuitemcheckbox" aria-checked={multiviewOpen} onClick={() => { toggleMultiview(); setObsMenu(null); }}><span className="st-menu-check">{multiviewOpen && <Check size={12} />}</span>Multiview <kbd>V</kbd></button>
                 <button type="button" className="st-menu-item" role="menuitemcheckbox" aria-checked={guidesOn} onClick={() => { setGuidesOn((v) => !v); setObsMenu(null); }}><span className="st-menu-check">{guidesOn && <Check size={12} />}</span>Safe area guides</button>
                 <button type="button" className="st-menu-item" role="menuitemcheckbox" aria-checked={snapGrid} onClick={() => { setSnapGrid((v) => !v); setObsMenu(null); }}><span className="st-menu-check">{snapGrid && <Check size={12} />}</span>Snap to 5% grid</button>
                 <div className="st-menu-sep" />
                 <button type="button" className="st-menu-item" role="menuitem" onClick={() => { void toggleProjector(); setObsMenu(null); }}>{fullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}{fullscreen ? 'Exit fullscreen projector' : 'Projector… (screen select / pop-out)'}</button>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); setSettingsTab('workspace'); setSettingsOpen(true); }}><SettingsIcon size={13} />Settings · Workspace…</button>
+              </div>
+            )}
+          </div>
+          <div className="st-menu-wrap">
+            <button type="button" className={cx('st-menubar-btn', obsMenu === 'docks' && 'open')} onClick={() => setObsMenu((m) => m === 'docks' ? null : 'docks')} aria-expanded={obsMenu === 'docks'}>Docks</button>
+            {obsMenu === 'docks' && (
+              <div className="st-menu st-docks-menu" role="menu">
+                <div className="st-menu-note">Show, hide, float or dock panels. Drag a floating panel title bar to move it.</div>
+                {STUDIO_PANELS.map((p) => {
+                  const hidden = modeLayout.hidden.includes(p.id);
+                  const floating = modeLayout.floating.includes(p.id);
+                  return (
+                    <div key={p.id} className="st-dock-menu-row">
+                      <button type="button" className="st-menu-item" role="menuitemcheckbox" aria-checked={!hidden} onClick={() => togglePanelHidden(p.id)}>
+                        <span className="st-menu-check">{!hidden && <Check size={12} />}</span><span className="grow">{p.label}</span>
+                      </button>
+                      <button type="button" className={cx('st-dock-mini', floating && 'on')} onClick={() => (floating ? dockPanel(p.id) : floatPanel(p.id))} title={floating ? `Dock ${p.label}` : `Float ${p.label}`}>{floating ? 'Dock' : 'Float'}</button>
+                    </div>
+                  );
+                })}
+                <div className="st-menu-sep" />
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); setSettingsTab('workspace'); setSettingsOpen(true); }}><SettingsIcon size={13} />Layouts, dock order and import / export…</button>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { resetCurrentLayout('obs'); setObsMenu(null); }}><RotateCcw size={13} />Reset OBS Studio layout</button>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); updateLayout((l) => ({ ...l, rightCollapsed: !l.rightCollapsed })); }}><Columns2 size={13} />{modeLayout.rightCollapsed ? 'Show extra docks' : 'Collapse extra docks'}</button>
               </div>
             )}
           </div>
@@ -1701,14 +2144,34 @@ export default function StreamingPage() {
             )}
           </div>
           <div className="st-menu-wrap">
+            <button type="button" className={cx('st-menubar-btn', obsMenu === 'collection' && 'open')} onClick={() => setObsMenu((m) => m === 'collection' ? null : 'collection')} aria-expanded={obsMenu === 'collection'}>Scene Collection</button>
+            {obsMenu === 'collection' && (
+              <div className="st-menu" role="menu">
+                <div className="st-menu-note">Current scene collection · {config.scenes.length} scene{config.scenes.length === 1 ? '' : 's'}. Shared by both interfaces.</div>
+                {config.scenes.map((sc, i) => (
+                  <button key={sc.id} type="button" className="st-menu-item" role="menuitemradio" aria-checked={config.activeSceneId === sc.id} onClick={() => { goToScene(sc.id, false); setObsMenu(null); }}>
+                    <span className="st-menu-check">{config.activeSceneId === sc.id && <Check size={12} />}</span>{i + 1}. {sc.name}{activeSession && config.activeSceneId === sc.id ? ' · LIVE' : ''}
+                  </button>
+                ))}
+                <div className="st-menu-sep" />
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setTemplateOpen(true); setObsMenu(null); }}><LayoutTemplate size={13} />New from template…</button>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { exportCollection(); setObsMenu(null); }}><FileJson size={13} />Export scene collection (.json)</button>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setObsMenu(null); collectionInputRef.current?.click(); }}><FolderOpen size={13} />Import OBS / MODUS collection…</button>
+              </div>
+            )}
+          </div>
+          <div className="st-menu-wrap">
             <button type="button" className={cx('st-menubar-btn', obsMenu === 'tools' && 'open')} onClick={() => setObsMenu((m) => m === 'tools' ? null : 'tools')} aria-expanded={obsMenu === 'tools'}>Tools</button>
             {obsMenu === 'tools' && (
               <div className="st-menu" role="menu">
-                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setPluginsOpen(true); setObsMenu(null); }}><Puzzle size={13} />Plugin capabilities…</button>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setPluginsOpen(true); setObsMenu(null); }}><Puzzle size={13} />MODUS Plugin Manager…</button>
                 <button type="button" className="st-menu-item" role="menuitem" onClick={() => { openGoLive(); setObsMenu(null); }}><RadioTower size={13} />Multistream targets…</button>
                 <button type="button" className="st-menu-item" role="menuitem" onClick={() => { triggerAlertKind('follow'); setObsMenu(null); }}><Sparkles size={13} />Test Follow alert</button>
                 <div className="st-menu-sep" />
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { triggerAlertKind('member'); setObsMenu(null); }}><Sparkles size={13} />Test Membership alert</button>
+                <div className="st-menu-sep" />
                 <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setShortcutsOpen(true); setObsMenu(null); }}><Keyboard size={13} />Keyboard shortcuts… <kbd>?</kbd></button>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setSettingsTab('interface'); setSettingsOpen(true); setObsMenu(null); }}><SettingsIcon size={13} />Settings · Interface and workspace…</button>
               </div>
             )}
           </div>
@@ -1717,13 +2180,15 @@ export default function StreamingPage() {
             {obsMenu === 'help' && (
               <div className="st-menu" role="menu">
                 <Link className="st-menu-item" role="menuitem" to="/guides" onClick={() => setObsMenu(null)}><CircleDot size={13} />How-to guides</Link>
-                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setPluginsOpen(true); setObsMenu(null); }}><Puzzle size={13} />What is and is not cloned…</button>
-                <div className="st-menu-note">OBS and Streamlabs are separate products. MODUS is an original studio with a similar workflow. Binary OBS plugs are reported, not loaded.</div>
+                <button type="button" className="st-menu-item" role="menuitem" onClick={() => { setPluginsOpen(true); setObsMenu(null); }}><Puzzle size={13} />What works and what needs another app…</button>
+                <div className="st-menu-note">MODUS Broadcast Studio is an original workspace, not libobs or Streamlabs code. Native OBS binaries, VST3 plugins and platform chat are not loaded here. The Plugin Manager shows what is on this PC without running it.</div>
               </div>
             )}
           </div>
         </nav>
         <div className="st-obsbar-right">
+          {modeSelector(true)}
+          <button type="button" className="st-obs-toggle" onClick={() => { setSettingsTab('interface'); setSettingsOpen(true); }} title="Settings: interface mode, workspace layouts and shortcut"><SettingsIcon size={12} />Settings</button>
           <button type="button" className={cx('st-obs-toggle', studioMode && 'on')} onClick={toggleStudioMode} title="Studio Mode: preview the next scene, then take it to Program (hotkey O)" aria-pressed={studioMode}><Columns2 size={13} />Studio Mode</button>
           <button type="button" className={cx('st-obs-toggle', multiviewOpen && 'on')} onClick={toggleMultiview} title="Multiview grid of every scene (hotkey V)" aria-pressed={multiviewOpen}><LayoutGrid size={13} />Multiview</button>
           <button type="button" className={cx('st-obs-toggle', (fullscreen || projectorPopoutOpen) && 'on')} onClick={() => void toggleProjector()} title="Project the canvas: choose Program or Preview, pick a screen and open a pop-out window, or use full screen in this window">{fullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}{fullscreen ? 'Exit' : projectorPopoutOpen ? 'Projector on' : 'Projector'}</button>
@@ -1732,10 +2197,93 @@ export default function StreamingPage() {
 
       {!canWrite && <InfoNote tone="amber">Your role has read-only access. You can view the studio, but recording and streaming are disabled.</InfoNote>}
 
+      {/* Streamlabs Mode chrome: icon rail + top toolbar. Hidden by CSS in OBS Studio Mode. */}
+      <aside className="sl-rail" aria-label="Streamlabs Mode navigation" data-testid="sl-rail">
+        <div className="sl-rail-head">
+          <button type="button" className="sl-rail-btn sl-rail-logo" onClick={() => railAction('dashboard')} title="MODUS Creator Dashboard" aria-label="MODUS Creator Dashboard"><RadioTower size={17} /></button>
+          <button type="button" className="sl-rail-btn" onClick={() => updateLayout((l) => ({ ...l, railCollapsed: !l.railCollapsed }))} title={modeLayout.railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-label={modeLayout.railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+            {modeLayout.railCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+          </button>
+        </div>
+        <div className="sl-rail-group">
+          {([
+            ['preview', LayoutGrid, 'Live preview'],
+            ['scenes', Layers, 'Scenes'],
+            ['sources', SlidersHorizontal, 'Sources'],
+            ['mixer', Volume2, 'Audio mixer'],
+          ] as [string, typeof LayoutGrid, string][]).map(([id, Icon, label]) => (
+            <button key={id} type="button" className={cx('sl-rail-btn', slRailActive === id && 'active')} onClick={() => { setSlRailActive(id); if (id === 'preview') window.scrollTo({ top: 0, behavior: 'smooth' }); else railAction(id); }} title={label} aria-label={label}><Icon size={17} /></button>
+          ))}
+        </div>
+        <div className="sl-rail-sep" />
+        <div className="sl-rail-group">
+          {([
+            ['alerts', Sparkles, 'Alerts and widgets'],
+            ['activity', Activity, 'Activity feed'],
+            ['chat', MessageSquare, 'Chat and moderation'],
+            ['health', Gauge, 'Stream health and multistream'],
+          ] as [string, typeof Sparkles, string][]).map(([id, Icon, label]) => (
+            <button key={id} type="button" className={cx('sl-rail-btn', modeLayout.creatorTab === id && 'active')} onClick={() => railAction(id)} title={label} aria-label={label}><Icon size={17} /></button>
+          ))}
+        </div>
+        <div className="sl-rail-bottom">
+          {modeLayout.railCollapsed && (
+            <button type="button" className="sl-rail-btn" onClick={() => railAction('dashboard')} title="Creator dashboard" aria-label="Creator dashboard"><Paintbrush size={16} /></button>
+          )}
+          <button type="button" className="sl-rail-btn" onClick={() => railAction('settings')} title="Settings and workspace layouts" aria-label="Settings and workspace layouts"><SettingsIcon size={17} /></button>
+          <button type="button" className="sl-rail-btn sl-rail-mode" onClick={() => switchInterfaceMode('obs')} title="Switch to OBS Studio Mode" aria-label="Switch to OBS Studio Mode"><Columns2 size={16} /><span>OBS</span></button>
+        </div>
+      </aside>
+
+      <div className="sl-topbar" data-testid="sl-topbar">
+        <div className="sl-topbar-brand">
+          <RadioTower size={16} />
+          <strong>MODUS</strong><span className="sl-topbar-sub">Creator Studio</span>
+        </div>
+        {modeSelector(true)}
+        <div className="sl-topbar-scene">
+          <span className="sl-topbar-scene-dot" />
+          <select className="sl-scene-select" aria-label="Active scene" value={config.activeSceneId} onChange={(e) => goToScene(e.target.value, false)} disabled={!canWrite} title="Switch the live scene">
+            {config.scenes.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
+          </select>
+        </div>
+        <div className="sl-topbar-right">
+          {modeLayout.rightCollapsed && (
+            <button type="button" className="sl-top-btn" onClick={() => updateLayout((l) => ({ ...l, rightCollapsed: false }))} title="Show creator sidebar" aria-label="Show creator sidebar"><PanelLeftOpen size={16} /></button>
+          )}
+          <button type="button" className={cx('sl-top-btn', settingsOpen && 'active')} onClick={() => { setSettingsTab('interface'); setSettingsOpen(true); }} title="Settings: interface, workspace layout and shortcuts" aria-label="Settings"><SettingsIcon size={16} /></button>
+          <button type="button" className="sl-top-btn" onClick={() => { updateLayout((l) => ({ ...l, creatorTab: 'activity', rightCollapsed: false }), 'streamlabs'); }} title="Notifications and event activity" aria-label="Notifications">
+            <Bell size={16} />
+            {alertLog.length > 0 && <span className="sl-badge">{alertLog.length > 9 ? '9+' : alertLog.length}</span>}
+          </button>
+          <div className="sl-account" title="Local MODUS account. Twitch, YouTube and Streamlabs accounts are not connected.">
+            <span className="sl-avatar">{(user?.name || studioName || 'Studio').slice(0, 1).toUpperCase()}</span>
+            <span className="sl-account-text"><strong>{user?.name || studioName || 'Studio'}</strong><small>Local account</small></span>
+          </div>
+          <div className="sl-topbar-actions">
+            {activeSession ? (
+              <button type="button" className="sl-go-btn sl-stop" onClick={() => void stopStream()} disabled={busy}>
+                {busy ? <Spinner size={14} /> : <Square size={12} fill="currentColor" />}{busy ? 'Stopping…' : 'End stream'}
+              </button>
+            ) : (
+              <>
+                <button type="button" className="sl-go-btn" onClick={() => void launch({ live: false, record: true })} disabled={!canWrite || busy || !engineReady} title="Record the program to the Asset Library">
+                  <Circle size={12} fill="currentColor" />Record
+                </button>
+                <button type="button" className="sl-go-btn sl-go-live" onClick={openGoLive} disabled={!canWrite || busy || !engineReady || !activeInfo?.ready} title={activeInfo && !activeInfo.ready ? (activeInfo.error || 'FFmpeg live encoder is not ready') : 'Choose multistream targets and go live'}>
+                  <Radio size={14} />Go Live
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
       <div className="st-layout">
         {/* Left: scenes and sources */}
         <aside className="st-left">
-          <section className="st-panel">
+          {dockHost('scenes',
+          <section className="st-panel st-scenes-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><Layers size={14} />Scenes</span>
               <button type="button" className="st-icon-btn" onClick={addScene} disabled={!canWrite} title="Add scene" aria-label="Add scene"><Plus size={15} /></button>
@@ -1779,8 +2327,10 @@ export default function StreamingPage() {
             )}
             <p className="st-hint">OBS hotkeys: <strong>1–9</strong> scenes · <strong>T</strong> next · <strong>Shift+T</strong> cut · <strong>O</strong> Studio Mode · <strong>P</strong> take to Program · <strong>V</strong> Multiview · <strong>M</strong> mute mic · <strong>R</strong> record · <strong>?</strong> all shortcuts.</p>
           </section>
+          )}
 
-          <section className="st-panel">
+          {dockHost('sources',
+          <section className="st-panel st-sources-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><SlidersHorizontal size={14} />Sources</span>
               <button type="button" className="btn btn-sm btn-soft" onClick={() => setAddOpen((v) => !v)} disabled={!canWrite} aria-expanded={addOpen}><Plus size={13} />Add source</button>
@@ -1795,6 +2345,8 @@ export default function StreamingPage() {
                 <button type="button" className="st-add-item" onClick={addColorSource}><Palette size={14} />Color source</button>
                 <button type="button" className="st-add-item" onClick={() => addWidgetSource('alert')}><Sparkles size={14} />Alert Box widget (Streamlabs-style)</button>
                 <button type="button" className="st-add-item" onClick={() => addWidgetSource('goal')}><Gauge size={14} />Goal Bar widget (Streamlabs-style)</button>
+                <button type="button" className="st-add-item" onClick={() => addWidgetSource('countdown')}><Timer size={14} />Countdown Timer widget</button>
+                <button type="button" className="st-add-item" onClick={() => addWidgetSource('chat')}><MessageSquare size={14} />Chat Box widget (local)</button>
               </div>
             )}
             <div className="st-list" data-testid="source-list">
@@ -1829,7 +2381,9 @@ export default function StreamingPage() {
             </div>
             <p className="st-hint">Sources land on top. Drag a source in the canvas to move it; drag the red corners to resize. Screen and webcam captures need a click each session. Tick <strong>Share system audio</strong> in the browser picker to route desktop sound.</p>
           </section>
+          )}
 
+          {dockHost('filters',
           <StreamFiltersPanel
             sources={editScene?.sources || []}
             selectedSourceId={config.selectedSourceId}
@@ -1840,11 +2394,12 @@ export default function StreamingPage() {
             onChangeAudioFilters={setAudioFilters}
             onOpenPlugins={() => setPluginsOpen(true)}
           />
+          )}
         </aside>
 
         {/* Center: Studio Mode preview, Program canvas, stats and history */}
         <section className="st-center">
-          <div className="st-stage">
+          <div className={cx('st-stage', studioMode && 'is-studio-mode')}>
             <div className="st-stage-head">
               <div className="row gap-8 wrap">
                 <span className="st-preview-tag">{studioMode ? 'PROGRAM · ON AIR' : activeSession ? 'PROGRAM' : 'PREVIEW'}</span>
@@ -2010,10 +2565,11 @@ export default function StreamingPage() {
                 </div>
               )}
               {lastSession.recordingError && <div className="st-result-err">{lastSession.recordingError}</div>}
-              {lastSession.recordingAsset && <p className="st-hint">The recording is in the Asset Library. Use Video Editor, Auto Clipper or Social Publisher to cut and publish clips from it.</p>}
+              {lastSession.recordingAsset && <p className="st-hint">The recording is in the Asset Library. Use Video Studio Pro, Auto Clipper or Social Publisher to cut and publish clips from it.</p>}
             </div>
           )}
 
+          {dockHost('history',
           <section className="st-panel st-history-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><AudioLines size={14} />Recent sessions</span>
@@ -2047,10 +2603,12 @@ export default function StreamingPage() {
               </div>
             )}
           </section>
+          )}
         </section>
 
         {/* Right: controls, inspector, multistream, widgets, stats, mixer and output */}
         <aside className="st-right">
+          {dockHost('controls',
           <section className="st-panel st-obs-controls" data-testid="controls-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><Radio size={14} />Controls</span>
@@ -2076,10 +2634,14 @@ export default function StreamingPage() {
               <button type="button" className={cx('btn btn-sm', studioMode && 'btn-primary')} onClick={toggleStudioMode} aria-pressed={studioMode} title="Studio Mode (O)"><Columns2 size={12} />Studio Mode</button>
               <button type="button" className={cx('btn btn-sm', multiviewOpen && 'btn-primary')} onClick={toggleMultiview} aria-pressed={multiviewOpen} title="Multiview (V)"><LayoutGrid size={12} />Multiview</button>
               <button type="button" className={cx('btn btn-sm', (fullscreen || projectorPopoutOpen) && 'btn-primary')} onClick={() => void toggleProjector()} title="Project the canvas: choose Program or Preview, pick a screen and open a pop-out window, or use full screen in this window">{fullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}{fullscreen ? 'Exit' : projectorPopoutOpen ? 'Projector on' : 'Projector'}</button>
+              <button type="button" className="btn btn-sm" onClick={() => { setSettingsTab('interface'); setSettingsOpen(true); }} title="Settings: interface mode, workspace layouts, shortcut"><SettingsIcon size={12} />Settings</button>
             </div>
             <p className="st-hint">{studioMode ? 'Studio Mode is on. Scene clicks load Preview; press Transition (P) to put it on air.' : 'Studio Mode previews the next scene before it goes on air. One session at a time: live and recording share the same Program.'}</p>
+            <p className="st-hint">Virtual Camera output is not built. Use Projector or the output window for a second screen.</p>
           </section>
+          )}
 
+          {dockHost('props',
           <section className="st-panel st-props-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><SlidersHorizontal size={14} />Source properties</span>
@@ -2281,6 +2843,45 @@ export default function StreamingPage() {
                   </div>
                 )}
 
+                {selectedSource.type === 'countdown' && (
+                  <div className="st-prop-block">
+                    <label className="field">
+                      <span className="label">Countdown label</span>
+                      <input className="input input-sm" value={selectedSource.widgetLabel || ''} disabled={!canWrite} onChange={(e) => patchSource(selectedSource.id, { widgetLabel: e.target.value.slice(0, 40) })} aria-label="Countdown label" />
+                    </label>
+                    <div className="st-grid-2">
+                      <label className="field">
+                        <span className="label">Duration (minutes)</span>
+                        <input
+                          className="input input-sm"
+                          type="number"
+                          min={0.5}
+                          max={720}
+                          step={0.5}
+                          value={Math.max(0.5, Math.round(((Number(selectedSource.widgetTarget) || 300) / 60) * 10) / 10)}
+                          disabled={!canWrite}
+                          onChange={(e) => {
+                            const minutes = Math.max(0.5, Math.min(720, Number(e.target.value) || 5));
+                            const seconds = Math.max(30, Math.round(minutes * 60));
+                            patchSource(selectedSource.id, { widgetTarget: seconds, widgetEndsAt: Date.now() + seconds * 1000 });
+                          }}
+                          aria-label="Countdown duration in minutes"
+                        />
+                      </label>
+                      <label className="field">
+                        <span className="label">Accent</span>
+                        <input type="color" value={selectedSource.widgetAccent || '#ff2333'} disabled={!canWrite} onChange={(e) => patchSource(selectedSource.id, { widgetAccent: e.target.value })} aria-label="Countdown accent color" />
+                      </label>
+                    </div>
+                    <div className="st-row-actions">
+                      <button type="button" className="btn btn-sm btn-soft" onClick={() => patchSource(selectedSource.id, { widgetEndsAt: Date.now() + (Number(selectedSource.widgetTarget) || 300) * 1000 })} disabled={!canWrite} title="Restart the countdown from the full duration"><RotateCcw size={12} />Restart</button>
+                      <button type="button" className="btn btn-sm" onClick={() => { const target = Number(selectedSource.widgetTarget) || 300; const base = Math.max(Date.now(), Number(selectedSource.widgetEndsAt) || 0); patchSource(selectedSource.id, { widgetTarget: target + 60, widgetEndsAt: base + 60000 }); }} disabled={!canWrite} title="Add one minute to the countdown"><Plus size={12} />1 minute</button>
+                      <button type="button" className="btn btn-sm" onClick={() => patchSource(selectedSource.id, { widgetEndsAt: Date.now() })} disabled={!canWrite} title="Stop the countdown at zero">Stop</button>
+                    </div>
+                    <p className="st-hint">The Countdown Timer uses real wall-clock time and draws into the preview, recording and stream. Restart or add a minute while live.</p>
+                  </div>
+                )}
+
                 {['image', 'media', 'display', 'camera'].includes(selectedSource.type) && (
                   <label className="field">
                     <span className="label">Fit</span>
@@ -2339,11 +2940,26 @@ export default function StreamingPage() {
                   <div className="range-head"><span className="label">Opacity</span><span className="range-value mono">{Math.round((selectedSource.opacity ?? 1) * 100)}%</span></div>
                   <input type="range" className="st-slider" min={0} max={1} step={0.02} value={selectedSource.opacity ?? 1} disabled={!canWrite} onChange={(e) => patchSource(selectedSource.id, { opacity: Number(e.target.value) })} aria-label="Source opacity" />
                 </label>
+                {selectedSource.type === 'chat' && (
+                  <div className="st-prop-block">
+                    <div className="st-prop-status">
+                      <span className="st-state-dot ok" />
+                      <span>Local Chat Box · {(selectedSource.chatMessages || []).length} message(s)</span>
+                    </div>
+                    <p className="st-hint">Messages stay in this browser. The Chat Box draws the latest messages on the canvas. Send, moderate and block users in Streamlabs Mode → Creator → Chat. Platform chat services are not connected.</p>
+                    <div className="st-row-actions">
+                      <button type="button" className="btn btn-sm" onClick={() => clearChatMessages(selectedSource.id)} disabled={!canWrite || !(selectedSource.chatMessages || []).length}><Trash2 size={12} />Clear chat</button>
+                      {interfaceMode === 'obs' && <button type="button" className="btn btn-sm btn-soft" onClick={() => { switchInterfaceMode('streamlabs'); updateLayout((l) => ({ ...l, creatorTab: 'chat', rightCollapsed: false }), 'streamlabs'); }}><MessageSquare size={12} />Open Chat tools</button>}
+                    </div>
+                  </div>
+                )}
                 {sourceAlert(selectedSource) && sourceStatus[selectedSource.id]?.status === 'error' && <InfoNote tone="red">{sourceStatus[selectedSource.id].message || 'This source has a problem.'}</InfoNote>}
               </div>
             )}
           </section>
+          )}
 
+          {dockHost('multistream',
           <section className="st-panel st-ms-panel" data-testid="multistream-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><RadioTower size={14} />Multistream</span>
@@ -2365,20 +2981,24 @@ export default function StreamingPage() {
             <div className="st-ms-foot mono-small">{enabledDestinations.length} enabled · {config.destinations.length}/6 saved</div>
             <p className="st-hint">One FFmpeg H.264/AAC encode is fanned out with the tee muxer. The first enabled target is primary; if another target fails, the remaining outputs keep streaming.</p>
           </section>
+          )}
 
+          {dockHost('widgets',
           <section className="st-panel st-widgets-panel" data-testid="widgets-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><Sparkles size={14} />Widgets &amp; Alerts</span>
-              <span className="st-onair-mini">STREAMLABS-STYLE</span>
+              <span className="st-onair-mini">BROADCAST WIDGETS</span>
             </div>
             <div className="st-widget-add">
               <button type="button" className="btn btn-sm" onClick={() => addWidgetSource('alert')} disabled={!canWrite}><Plus size={12} />Alert Box</button>
               <button type="button" className="btn btn-sm" onClick={() => addWidgetSource('goal')} disabled={!canWrite}><Plus size={12} />Goal Bar</button>
+              <button type="button" className="btn btn-sm" onClick={() => addWidgetSource('countdown')} disabled={!canWrite}><Plus size={12} />Countdown</button>
+              <button type="button" className="btn btn-sm" onClick={() => addWidgetSource('chat')} disabled={!canWrite}><Plus size={12} />Chat Box</button>
             </div>
             <div className="st-widget-tests" role="group" aria-label="Test alerts on the Program Alert Box">
-              {(['follow', 'sub', 'donation', 'raid'] as const).map((kind) => (
+              {(['follow', 'sub', 'member', 'donation', 'raid'] as const).map((kind) => (
                 <button key={kind} type="button" className="st-widget-test" onClick={() => triggerAlertKind(kind)} disabled={!canWrite} title={`Fire a local test ${kind} alert on the Program Alert Box`}>
-                  {kind === 'follow' ? 'Test Follow' : kind === 'sub' ? 'Test Sub' : kind === 'donation' ? 'Test Tip' : 'Test Raid'}
+                  {kind === 'follow' ? 'Test Follow' : kind === 'sub' ? 'Test Sub' : kind === 'member' ? 'Test Member' : kind === 'donation' ? 'Test Tip' : 'Test Raid'}
                 </button>
               ))}
             </div>
@@ -2396,7 +3016,9 @@ export default function StreamingPage() {
               </div>
             )}
           </section>
+          )}
 
+          {dockHost('stats',
           <section className="st-panel st-stats-panel" data-testid="stats-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><Gauge size={14} />Stats</span>
@@ -2409,13 +3031,18 @@ export default function StreamingPage() {
               <div><span>Bitrate</span><strong>{activeSession?.live && activeSession.stats?.bitrateKbps ? formatKbps(activeSession.stats.bitrateKbps) : '—'}</strong></div>
               <div><span>Speed</span><strong>{activeSession?.live && activeSession.stats?.speed ? `${activeSession.stats.speed.toFixed(2)}×` : '—'}</strong></div>
               <div><span>Dropped frames</span><strong>{activeSession?.live ? (activeSession.stats?.dropFrames ?? 0) : '—'}</strong></div>
+              <div><span>Network</span><strong>{activeSession?.live && activeSession.stats?.bitrateKbps ? `${formatKbps(activeSession.stats.bitrateKbps)} up` : '—'}</strong></div>
+              <div><span>CPU load</span><strong>{sysStats?.cpu ? `${Number(sysStats.cpu.load || 0).toFixed(2)} · ${sysStats.cpu.cores} threads` : '—'}</strong></div>
+              <div><span>Memory</span><strong>{sysStats?.memory ? `${formatBytes(sysStats.memory.used)} / ${formatBytes(sysStats.memory.total)}` : '—'}</strong></div>
               <div><span>Sent</span><strong>{activeSession ? formatBytes(activeSession.bytesIn || 0) : '—'}</strong></div>
               <div><span>Destinations</span><strong>{activeSession?.live ? `${connectedDestinations}/${programDestinations.length} live` : '—'}</strong></div>
               <div><span>Uptime</span><strong>{activeSession ? formatClock(elapsedSec) : '00:00'}</strong></div>
             </div>
-            <p className="st-hint">Render FPS is measured from the preview animation loop. Encoder stats come from FFmpeg while a live stream runs.</p>
+            <p className="st-hint">Render FPS comes from the preview animation loop. Encoder stats come from FFmpeg while a live stream runs. CPU load and memory come from the local server. Network shows the live upload bitrate.</p>
           </section>
+          )}
 
+          {dockHost('mixer',
           <section className="st-panel st-mixer-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><Volume2 size={14} />Audio mixer</span>
@@ -2510,7 +3137,9 @@ export default function StreamingPage() {
             })}
             <p className="st-hint">Audio from the active, visible scene goes to the stream. Monitor buttons send audio to this computer's speakers or headphones.</p>
           </section>
+          )}
 
+          {dockHost('output',
           <section className="st-panel st-output-panel">
             <div className="st-panel-head">
               <span className="st-panel-title"><Radio size={14} />Output settings</span>
@@ -2602,10 +3231,492 @@ export default function StreamingPage() {
               <p className="st-hint">The browser sends VP8/Opus WebM to the local server. FFmpeg encodes H.264/AAC and sends RTMP/RTMPS. Lower the resolution or use NVENC if the encoder speed falls below 1.0×.</p>
             </div>
           </section>
+          )}
+        </aside>
+
+        {/* Streamlabs Mode: dock splitter, mini activity feed and creator sidebar. Hidden by CSS in OBS Studio Mode. */}
+        <div className="st-dock-resizer" onPointerDown={(e) => startSplitDrag(e, 'dock')} title="Drag to resize the dock area height" role="separator" aria-label="Resize dock height" aria-orientation="horizontal"><span /></div>
+
+        <div className="sl-feed" data-testid="sl-feed">
+          <div className="sl-feed-head">
+            <strong>Mini Feed</strong>
+            <span className="sl-feed-note">Local events only</span>
+            <button type="button" className="sl-feed-more" onClick={() => updateLayout((l) => ({ ...l, creatorTab: 'activity', rightCollapsed: false }), 'streamlabs')}>Open activity <ChevronRight size={12} /></button>
+          </div>
+          {alertLog.length === 0 && recentTop.length === 0 ? (
+            <div className="sl-feed-empty">No local events yet. Run a test alert in Creator → Activity. Real follows, tips, subs and memberships need a platform connection, which is not connected here.</div>
+          ) : (
+            <div className="sl-feed-list">
+              {alertLog.slice(0, 3).map((ev, i) => (
+                <div key={`${ev.at}_${i}`} className="sl-feed-row">
+                  <span className="st-alert-dot" style={{ background: ev.accent }} />
+                  <span className="sl-feed-time">{new Date(ev.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span className="truncate grow"><strong>{ev.title}</strong> · {ev.subtitle}</span>
+                </div>
+              ))}
+              {alertLog.length === 0 && recentTop.slice(0, 2).map((s) => (
+                <div key={s.id} className="sl-feed-row">
+                  <span className={cx('st-hist-dot', s.status === 'error' && 'err')} />
+                  <span className="sl-feed-time">{new Date(s.startedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                  <span className="truncate grow"><strong>{sessionKindLabel(s)}</strong> · {s.width}×{s.height} · {typeof s.elapsedMs === 'number' ? formatClock(s.elapsedMs / 1000) : 'ended'}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <aside className="sl-creator" data-testid="sl-creator">
+          <div className="sl-creator-resize" onPointerDown={(e) => startSplitDrag(e, 'right')} title="Drag to resize the creator sidebar" role="separator" aria-label="Resize creator sidebar" aria-orientation="vertical" />
+          <div className="sl-creator-head">
+            <div>
+              <span className="sl-creator-eyebrow">CREATOR</span>
+              <strong>{CREATOR_TABS.find((t) => t.id === modeLayout.creatorTab)?.label || 'Dashboard'}</strong>
+            </div>
+            <button type="button" className="sl-icon-btn" onClick={() => updateLayout((l) => ({ ...l, rightCollapsed: true }))} title="Collapse creator sidebar" aria-label="Collapse creator sidebar"><PanelLeftClose size={15} /></button>
+          </div>
+          <nav className="sl-tabs" role="tablist" aria-label="Creator tools">
+            {CREATOR_TABS.map((t) => {
+              const TIcon = t.id === 'dashboard' ? Paintbrush : t.id === 'activity' ? Activity : t.id === 'alerts' ? Sparkles : t.id === 'chat' ? MessageSquare : Gauge;
+              return (
+                <button key={t.id} type="button" role="tab" aria-selected={modeLayout.creatorTab === t.id} className={cx('sl-tab', modeLayout.creatorTab === t.id && 'active')} onClick={() => { updateLayout((l) => ({ ...l, creatorTab: t.id })); setSlRailActive(t.id); }}>
+                  <TIcon size={13} /><span>{t.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+          <div className="sl-creator-body">
+            {modeLayout.creatorTab === 'dashboard' && (
+              <div className="sl-tab-pane" data-testid="sl-tab-dashboard">
+                <div className={cx('sl-status-card', activeSession && 'is-live')}>
+                  <div className="sl-status-top">
+                    <span className="row gap-6">{activeSession ? <span className="st-live-dot" /> : <span className="st-idle-dot" />}<strong>{activeSession ? (activeSession.live && activeSession.record ? 'Live + recording' : activeSession.live ? 'Live' : 'Recording') : 'Offline'}</strong></span>
+                    <span className="sl-status-time">{formatClock(elapsedSec)}</span>
+                  </div>
+                  <div className="sl-status-meta"><span>Scene: {activeScene?.name || '—'}</span><span>{config.video.width}×{config.video.height} @ {config.video.fps} fps</span></div>
+                  {!activeSession && (
+                    <div className="sl-quick-go">
+                      <button type="button" className="sl-go-btn sl-go-live" onClick={openGoLive} disabled={!canWrite || busy || !engineReady || !activeInfo?.ready}><Radio size={13} />Go Live</button>
+                      <button type="button" className="sl-go-btn" onClick={() => void launch({ live: false, record: true })} disabled={!canWrite || busy || !engineReady}><Circle size={12} fill="currentColor" />Record</button>
+                    </div>
+                  )}
+                </div>
+
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Creator tools</strong><span>Widgets draw on the canvas</span></div>
+                  <div className="sl-tool-grid">
+                    <button type="button" className="sl-tool" onClick={() => addWidgetSource('alert')} disabled={!canWrite}><Sparkles size={13} /><span>Alert Box</span></button>
+                    <button type="button" className="sl-tool" onClick={() => addWidgetSource('goal')} disabled={!canWrite}><DollarSign size={13} /><span>Goal Bar</span></button>
+                    <button type="button" className="sl-tool" onClick={() => addWidgetSource('countdown')} disabled={!canWrite}><Timer size={13} /><span>Countdown</span></button>
+                    <button type="button" className="sl-tool" onClick={() => addWidgetSource('chat')} disabled={!canWrite}><MessageSquare size={13} /><span>Chat Box</span></button>
+                    <button type="button" className="sl-tool" onClick={addTextSource} disabled={!canWrite}><TypeIcon size={13} /><span>Overlay text</span></button>
+                    <button type="button" className="sl-tool" onClick={() => { setSlRailActive('scenes'); scrollToPanel('scenes'); }}><Layers size={13} /><span>Scenes</span></button>
+                  </div>
+                </section>
+
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Stream labels</strong><span>Live from this studio</span></div>
+                  <dl className="sl-labels">
+                    <div><dt>Latest event</dt><dd>{alertLog[0] ? `${alertLog[0].title} · ${alertLog[0].subtitle}` : 'No local events yet'}</dd></div>
+                    <div><dt>Stream timer</dt><dd>{activeSession ? formatClock(elapsedSec) : '00:00 · offline'}</dd></div>
+                    <div><dt>Active scene</dt><dd>{activeScene?.name || '—'}</dd></div>
+                    <div><dt>Goal bar</dt><dd>{goalSources[0] ? `${goalSources[0].widgetLabel || 'Goal'}: ${goalSources[0].widgetValue ?? 0} / ${goalSources[0].widgetTarget ?? 1}` : 'No Goal Bar in this scene'}</dd></div>
+                    <div><dt>Local chat</dt><dd>{activeChatSource ? `${(activeChatSource.chatMessages || []).length} message(s)` : 'No Chat Box in this scene'}</dd></div>
+                  </dl>
+                </section>
+
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Goals &amp; counters</strong><button type="button" className="sl-link" onClick={() => addWidgetSource('goal')} disabled={!canWrite}><Plus size={12} />Add goal</button></div>
+                  {goalSources.length === 0 ? (
+                    <p className="sl-note">Add a Goal Bar to show follower, subscriber or donation goals on the canvas. Update counters here by hand; real tips and follows are not connected.</p>
+                  ) : goalSources.map((g) => (
+                    <div key={g.id} className="sl-goal">
+                      <input className="input input-sm" value={g.widgetLabel || ''} disabled={!canWrite} onChange={(e) => updateGoal(g.id, { widgetLabel: e.target.value.slice(0, 40) })} aria-label={`${g.name} label`} placeholder="Goal label" />
+                      <div className="sl-goal-row">
+                        <input className="input input-sm" type="number" min={0} value={Number(g.widgetValue) || 0} disabled={!canWrite} onChange={(e) => updateGoal(g.id, { widgetValue: Math.max(0, Number(e.target.value) || 0) })} aria-label={`${g.name} current value`} />
+                        <span>/</span>
+                        <input className="input input-sm" type="number" min={1} value={Number(g.widgetTarget) || 1} disabled={!canWrite} onChange={(e) => updateGoal(g.id, { widgetTarget: Math.max(1, Number(e.target.value) || 1) })} aria-label={`${g.name} target value`} />
+                        <button type="button" className="sl-mini-btn" onClick={() => updateGoal(g.id, { widgetValue: Math.max(0, (Number(g.widgetValue) || 0) + 1) })} disabled={!canWrite} title="Add 1 to this counter">+1</button>
+                      </div>
+                    </div>
+                  ))}
+                </section>
+
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Theme &amp; overlay</strong><span>Streamlabs Mode accent</span></div>
+                  <div className="sl-theme-row">
+                    <label className="sl-color-field"><span>Accent</span><input type="color" value={modeLayout.accent} onChange={(e) => updateLayout((l) => ({ ...l, accent: e.target.value }))} aria-label="Creator accent color" /></label>
+                    <button type="button" className="sl-btn" onClick={() => { updateLayout((l) => ({ ...l, hidden: [], rightCollapsed: false })); toast.info('Showing all overlay and output docks.'); }}><LayoutGrid size={13} />Show all docks</button>
+                    <button type="button" className="sl-btn" onClick={addTextSource} disabled={!canWrite}><TypeIcon size={13} />Overlay text</button>
+                  </div>
+                  <p className="sl-note">The accent colors the creator panels and new Alert / Chat widgets. Edit each source's colors in Source Properties. Overlay assets are the local Alert Box, Goal Bar, Countdown and Chat Box widgets.</p>
+                </section>
+
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Advanced tools</strong><span>Shared with OBS Studio Mode</span></div>
+                  <div className="sl-adv-grid">
+                    <button type="button" className="sl-btn" onClick={() => setTemplateOpen(true)}><LayoutTemplate size={13} />Templates</button>
+                    <button type="button" className="sl-btn" onClick={() => exportCollection()}><FileJson size={13} />Export collection</button>
+                    <button type="button" className="sl-btn" onClick={() => collectionInputRef.current?.click()}><FolderOpen size={13} />Import collection</button>
+                    <button type="button" className="sl-btn" onClick={toggleMultiview}><LayoutGrid size={13} />Multiview</button>
+                    <button type="button" className="sl-btn" onClick={() => void toggleProjector()}><Maximize2 size={13} />Projector</button>
+                    <button type="button" className="sl-btn" onClick={() => setShortcutsOpen(true)}><Keyboard size={13} />Shortcuts</button>
+                    <button type="button" className="sl-btn" onClick={() => setPluginsOpen(true)}><Puzzle size={13} />Plug-ins</button>
+                    <button type="button" className="sl-btn" onClick={() => { setSettingsTab('workspace'); setSettingsOpen(true); }}><SettingsIcon size={13} />Layouts &amp; docks</button>
+                  </div>
+                  <p className="sl-note">OBS menu features such as scene collections, profiles, filters, Multiview and Projector stay available here and in the dock list.</p>
+                </section>
+              </div>
+            )}
+
+            {modeLayout.creatorTab === 'activity' && (
+              <div className="sl-tab-pane" data-testid="sl-tab-activity">
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Test alerts</strong><span>Draws on the Alert Box widget</span></div>
+                  <div className="sl-alert-tests">
+                    {(['follow', 'sub', 'member', 'donation', 'raid'] as const).map((kind) => (
+                      <button key={kind} type="button" className="sl-btn" onClick={() => triggerAlertKind(kind)} disabled={!canWrite}>
+                        {kind === 'follow' ? <><Heart size={13} />Follow</> : kind === 'sub' ? <><UserCheck size={13} />Sub</> : kind === 'member' ? <><Shield size={13} />Member</> : kind === 'donation' ? <><DollarSign size={13} />Tip</> : <><Sparkles size={13} />Raid</>}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="sl-note">Test buttons fire real local alerts on the Program Alert Box. Twitch, YouTube, Kick and Streamlabs webhooks are not connected, so real follows, subs, memberships and tips do not arrive here.</p>
+                </section>
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Event list</strong><span>{alertLog.length} local event(s)</span></div>
+                  {alertLog.length === 0 ? <p className="sl-note">No events yet. Run a test alert above or send a local chat message.</p> : (
+                    <div className="sl-event-list">
+                      {alertLog.slice(0, 12).map((ev, i) => (
+                        <div key={`${ev.at}_${i}`} className="sl-event-row">
+                          <span className="st-alert-dot" style={{ background: ev.accent }} />
+                          <span className="grow"><strong>{ev.title}</strong><small>{ev.subtitle}</small></span>
+                          <span className="mono-small">{new Date(ev.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Recent sessions</strong><span>This server run</span></div>
+                  {recentTop.length === 0 ? <p className="sl-note">No stream or recording sessions yet in this server run.</p> : (
+                    <div className="sl-event-list">
+                      {recentTop.slice(0, 5).map((s) => (
+                        <div key={s.id} className="sl-event-row">
+                          <span className={cx('st-hist-dot', s.status === 'error' && 'err')} />
+                          <span className="grow"><strong>{sessionKindLabel(s)}</strong><small>{s.width}×{s.height} · {typeof s.elapsedMs === 'number' ? formatClock(s.elapsedMs / 1000) : 'ended'}{s.recordingAsset ? ` · ${formatBytes(s.recordingAsset.size)}` : ''}</small></span>
+                          <span className="mono-small">{new Date(s.startedAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Viewer activity</strong><span>Not connected</span></div>
+                  <p className="sl-note">Viewer count and platform viewer activity need a Twitch, YouTube or Streamlabs account connection. This studio does not connect to those services. Local alerts and sessions appear above.</p>
+                </section>
+              </div>
+            )}
+
+            {modeLayout.creatorTab === 'alerts' && (
+              <div className="sl-tab-pane" data-testid="sl-tab-alerts">
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Alert Box</strong><span>{alertSources.length > 0 ? `${alertSources.length} in scene` : 'Not in this scene'}</span></div>
+                  {alertSources.length === 0 ? (
+                    <><p className="sl-note">The Alert Box is invisible until an alert fires. Add one to the active scene to show follows, subs, memberships, tips and raids.</p><button type="button" className="sl-btn sl-btn-accent" onClick={() => addWidgetSource('alert')} disabled={!canWrite}><Plus size={13} />Add Alert Box</button></>
+                  ) : (
+                    <>
+                      <div className="sl-field-row">
+                        <label className="sl-color-field"><span>Alert accent</span><input type="color" value={alertSources[0].widgetAccent || '#ff2333'} disabled={!canWrite} onChange={(e) => patchSource(alertSources[0].id, { widgetAccent: e.target.value })} aria-label="Alert accent color" /></label>
+                        <button type="button" className="sl-btn" onClick={() => triggerAlertKind('member')} disabled={!canWrite}><Sparkles size={13} />Test membership</button>
+                      </div>
+                      <p className="sl-note">Configure the Alert Box text, colors and position in Source Properties. Follow, subscriber, membership, tip and raid test buttons are in Activity.</p>
+                    </>
+                  )}
+                </section>
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Donation &amp; follower goals</strong><span>{goalSources.length} goal bar(s)</span></div>
+                  {goalSources.length === 0 ? <p className="sl-note">No Goal Bar in this scene. Add one for a follower goal, donation goal or counter.</p> : goalSources.map((g) => (
+                    <div key={g.id} className="sl-goal">
+                      <input className="input input-sm" value={g.widgetLabel || ''} disabled={!canWrite} onChange={(e) => updateGoal(g.id, { widgetLabel: e.target.value.slice(0, 40) })} aria-label={`${g.name} label`} />
+                      <div className="sl-goal-row">
+                        <input className="input input-sm" type="number" min={0} value={Number(g.widgetValue) || 0} disabled={!canWrite} onChange={(e) => updateGoal(g.id, { widgetValue: Math.max(0, Number(e.target.value) || 0) })} aria-label={`${g.name} current value`} />
+                        <span>/</span>
+                        <input className="input input-sm" type="number" min={1} value={Number(g.widgetTarget) || 1} disabled={!canWrite} onChange={(e) => updateGoal(g.id, { widgetTarget: Math.max(1, Number(e.target.value) || 1) })} aria-label={`${g.name} target value`} />
+                        <button type="button" className="sl-mini-btn" onClick={() => updateGoal(g.id, { widgetValue: Math.max(0, (Number(g.widgetValue) || 0) + 1) })} disabled={!canWrite}>+1</button>
+                      </div>
+                    </div>
+                  ))}
+                  <button type="button" className="sl-btn" onClick={() => addWidgetSource('goal')} disabled={!canWrite}><Plus size={13} />Add Goal Bar</button>
+                </section>
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Countdown timers</strong><span>{countdownSources.length} timer(s)</span></div>
+                  {countdownSources.length === 0 ? <p className="sl-note">No Countdown Timer in this scene. Add one for a starting-soon timer.</p> : countdownSources.map((c) => (
+                    <div key={c.id} className="sl-timer-row">
+                      <span className="truncate grow">{c.widgetLabel || c.name}</span>
+                      <button type="button" className="sl-mini-btn" onClick={() => patchSource(c.id, { widgetEndsAt: Date.now() + (Number(c.widgetTarget) || 300) * 1000 })} disabled={!canWrite}><RotateCcw size={11} />Restart</button>
+                      <button type="button" className="sl-mini-btn" onClick={() => { const target = Number(c.widgetTarget) || 300; const base = Math.max(Date.now(), Number(c.widgetEndsAt) || 0); patchSource(c.id, { widgetTarget: target + 60, widgetEndsAt: base + 60000 }); }} disabled={!canWrite}>+1 min</button>
+                    </div>
+                  ))}
+                  <button type="button" className="sl-btn" onClick={() => addWidgetSource('countdown')} disabled={!canWrite}><Plus size={13} />Add Countdown</button>
+                </section>
+              </div>
+            )}
+
+            {modeLayout.creatorTab === 'chat' && (
+              <div className="sl-tab-pane" data-testid="sl-tab-chat">
+                {!sceneChatSource ? (
+                  <section className="sl-card">
+                    <div className="sl-card-head"><strong>Chat Box</strong><span>Not in this scene</span></div>
+                    <p className="sl-note">Add a local Chat Box widget to draw chat messages on the canvas. Messages stay in this browser. Twitch, YouTube and Streamlabs chat services are not connected.</p>
+                    <button type="button" className="sl-btn sl-btn-accent" onClick={() => addWidgetSource('chat')} disabled={!canWrite}><MessageSquare size={13} />Add Chat Box widget</button>
+                  </section>
+                ) : (
+                  <>
+                    <section className="sl-card">
+                      <div className="sl-card-head"><strong>Local Chat Box</strong><span>{(sceneChatSource.chatMessages || []).length} message(s)</span></div>
+                      <div className="sl-widget-tests-row">
+                        <button type="button" className="sl-mini-btn" onClick={() => clearChatMessages(sceneChatSource.id)} disabled={!canWrite || !(sceneChatSource.chatMessages || []).length}><Trash2 size={11} />Clear chat</button>
+                        <button type="button" className="sl-mini-btn" onClick={() => triggerAlertKind('follow')} disabled={!canWrite}><Sparkles size={11} />Test alert</button>
+                      </div>
+                      {(sceneChatSource.chatMessages || []).length === 0 ? <p className="sl-note">No messages yet. Send one below to test the Chat Box in the preview and output.</p> : (
+                        <div className="sl-chat-list" data-testid="sl-chat-list">
+                          {(sceneChatSource.chatMessages || []).slice(-12).map((m) => (
+                            <div key={m.id} className={cx('sl-chat-row', modeLayout.blockedChatUsers.some((u) => u.toLowerCase() === m.user.toLowerCase()) && 'is-blocked')}>
+                              <span className="sl-chat-user" style={{ color: m.accent }}>{m.user}</span>
+                              <span className="sl-chat-text grow">{m.text}</span>
+                              <button type="button" className="sl-chat-act" title={`Block ${m.user} locally`} onClick={() => toggleBlockedUser(m.user)} disabled={!canWrite}>Block</button>
+                              <button type="button" className="sl-chat-act" title="Delete this message" onClick={() => deleteChatMessage(sceneChatSource.id, m.id)} disabled={!canWrite}><Trash2 size={11} /></button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </section>
+                    <section className="sl-card">
+                      <div className="sl-card-head"><strong>Send local message</strong><span>Moderation tools</span></div>
+                      <div className="sl-send-form">
+                        <input className="input input-sm" value={chatUser} onChange={(e) => setChatUser(e.target.value.slice(0, 24))} placeholder="User name" aria-label="Local chat user name" disabled={!canWrite} />
+                        <input className="input input-sm grow" value={chatText} onChange={(e) => setChatText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') sendChatMessage(sceneChatSource.id); }} placeholder="Write a local chat message" aria-label="Local chat message" disabled={!canWrite} />
+                        <button type="button" className="sl-btn sl-btn-accent" onClick={() => sendChatMessage(sceneChatSource.id)} disabled={!canWrite || !chatText.trim()}><Send size={12} />Send</button>
+                      </div>
+                      <label className="sl-check"><input type="checkbox" checked={modeLayout.chatBot} onChange={(e) => updateLayout((l) => ({ ...l, chatBot: e.target.checked }))} /><span>Local chat bot answers <code>!hello</code>, <code>!goal</code> and <code>!commands</code></span></label>
+                      <button type="button" className="sl-mini-btn" onClick={() => toggleBlockedUser(chatUser)} disabled={!canWrite || !chatUser.trim()}><Shield size={11} />{modeLayout.blockedChatUsers.some((u) => u.toLowerCase() === chatUser.trim().toLowerCase()) ? 'Unblock' : 'Block'} “{chatUser.trim() || 'user'}”</button>
+                      {modeLayout.blockedChatUsers.length > 0 && (
+                        <div className="sl-blocked-list">
+                          <span className="sl-note">Blocked locally:</span>
+                          {modeLayout.blockedChatUsers.map((u) => <button key={u} type="button" className="sl-chip" onClick={() => toggleBlockedUser(u)} title="Click to unblock">{u} ×</button>)}
+                        </div>
+                      )}
+                      <p className="sl-note">Local widget and moderation only. Blocked users cannot post through this form. Real platform chat, moderation APIs and chatbot connections are not included.</p>
+                    </section>
+                  </>
+                )}
+              </div>
+            )}
+
+            {modeLayout.creatorTab === 'health' && (
+              <div className="sl-tab-pane" data-testid="sl-tab-health">
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Stream health</strong><span className={cx('sl-health-pill', activeSession?.live && 'live')}>{!activeSession ? 'Offline' : activeSession.live ? (activeSession.stats?.speed && activeSession.stats.speed < 0.95 ? 'Low encoder speed' : activeSession.stats?.fps && activeSession.stats.fps < config.video.fps * 0.8 ? 'Low frame rate' : activeSession.stats ? 'Good' : 'Starting…') : 'Recording'}</span></div>
+                  <div className="sl-health-grid">
+                    <div><span>Output</span><strong>{config.video.width}×{config.video.height} @ {config.video.fps} fps</strong></div>
+                    <div><span>Encoder</span><strong>{config.video.encoder === 'h264_nvenc' ? 'NVENC' : 'x264'} · {config.video.bitrateKbps} kbps</strong></div>
+                    <div><span>Render FPS</span><strong>{renderFps} fps</strong></div>
+                    <div><span>Encoder FPS</span><strong>{activeSession?.live && activeSession.stats?.fps ? activeSession.stats.fps.toFixed(1) : '—'}</strong></div>
+                    <div><span>Upload bitrate</span><strong>{activeSession?.live && activeSession.stats?.bitrateKbps ? formatKbps(activeSession.stats.bitrateKbps) : '—'}</strong></div>
+                    <div><span>Encoder speed</span><strong>{activeSession?.live && activeSession.stats?.speed ? `${activeSession.stats.speed.toFixed(2)}×` : '—'}</strong></div>
+                    <div><span>Dropped frames</span><strong>{activeSession?.live ? (activeSession.stats?.dropFrames ?? 0) : '—'}</strong></div>
+                    <div><span>Network</span><strong>{activeSession?.live ? `${connectedDestinations}/${programDestinations.length} live target(s)` : 'Offline'}</strong></div>
+                    <div><span>CPU load</span><strong>{sysStats?.cpu ? `${Number(sysStats.cpu.load || 0).toFixed(2)} · ${sysStats.cpu.cores} threads` : '—'}</strong></div>
+                    <div><span>Memory</span><strong>{sysStats?.memory ? `${formatBytes(sysStats.memory.used)} / ${formatBytes(sysStats.memory.total)}` : '—'}</strong></div>
+                    <div><span>Session time</span><strong>{activeSession ? formatClock(elapsedSec) : '00:00'}</strong></div>
+                    <div><span>Sent</span><strong>{activeSession ? formatBytes(activeSession.bytesIn || 0) : '—'}</strong></div>
+                  </div>
+                  {alertLog.length >= 0 && notice && <InfoNote tone="red">{notice}</InfoNote>}
+                </section>
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Multistream</strong><button type="button" className="sl-link" onClick={openGoLive} disabled={!canWrite || Boolean(activeSession)}><Plus size={12} />Targets</button></div>
+                  {config.destinations.length === 0 ? <p className="sl-note">No targets yet. Add up to six RTMP / RTMPS targets to multistream from one FFmpeg encode.</p> : (
+                    <div className="sl-ms-list">
+                      {config.destinations.map((d) => (
+                        <label key={d.id} className={cx('sl-ms-row', d.enabled === false && 'off')}>
+                          <input type="checkbox" checked={d.enabled !== false} disabled={!canWrite || Boolean(activeSession)} onChange={() => toggleDestination(d.id)} aria-label={`Enable ${d.name || 'target'}`} />
+                          <span className="truncate grow">{d.name || 'RTMP target'}</span>
+                          <span className="mono-small truncate">{safeHost(d.url) || 'no URL'}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <div className="sl-meta-row"><span>{enabledDestinations.length} enabled</span><span>{config.destinations.length}/6 saved</span></div>
+                  <div className="sl-quick-go">
+                    {activeSession ? (
+                      <button type="button" className="sl-go-btn sl-stop" onClick={() => void stopStream()} disabled={busy}><Square size={11} fill="currentColor" />{busy ? 'Stopping…' : 'End stream'}</button>
+                    ) : (
+                      <button type="button" className="sl-go-btn sl-go-live" onClick={openGoLive} disabled={!canWrite || busy || !engineReady || !activeInfo?.ready}><Radio size={13} />Go Live</button>
+                    )}
+                  </div>
+                  <p className="sl-note">The first enabled target is primary. If another target fails, the remaining outputs keep streaming. Viewer count and platform health are not connected.</p>
+                </section>
+                <section className="sl-card">
+                  <div className="sl-card-head"><strong>Shared engine</strong><span>Both modes use this project</span></div>
+                  <p className="sl-note">OBS Studio Mode and Streamlabs Mode share one set of scenes, sources, filters, mixer channels, transitions, destinations, recording settings, profiles, hotkeys and plug-in status. Switching interface never copies stream keys. VTuber Studio output can be added with Window Capture; a direct VTuber source and stream automation rules are not built yet.</p>
+                  <div className="sl-adv-grid"><button type="button" className="sl-btn" onClick={() => { setSettingsTab('workspace'); setSettingsOpen(true); }}><SettingsIcon size={13} />Layout &amp; workspace</button><button type="button" className="sl-btn" onClick={() => setPluginsOpen(true)}><Puzzle size={13} />Plug-in status</button></div>
+                </section>
+              </div>
+            )}
+          </div>
         </aside>
       </div>
 
+      {!slView && (
+        <footer className="st-statusbar" data-testid="obs-statusbar" aria-label="OBS Studio Mode status bar">
+          <span className={cx('st-sb-state', activeSession && 'live')}>{activeSession ? <span className="st-live-dot" /> : <span className="st-idle-dot" />}{activeSession ? (activeSession.live && activeSession.record ? 'LIVE + REC' : activeSession.live ? 'LIVE' : 'REC') : 'OFFLINE'}</span>
+          <span>CPU load {sysStats?.cpu ? `${Number(sysStats.cpu.load || 0).toFixed(2)} / ${sysStats.cpu.cores} threads` : '—'}</span>
+          <span>FPS {renderFps}</span>
+          <span>Dropped {activeSession?.live ? (activeSession.stats?.dropFrames ?? 0) : 0}</span>
+          <span>Bitrate {activeSession?.live && activeSession.stats?.bitrateKbps ? formatKbps(activeSession.stats.bitrateKbps) : '0 kbps'}</span>
+          <span>Duration {formatClock(elapsedSec)}</span>
+          <span className="grow st-sb-conn">{activeSession?.live ? `Connection: ${connectedDestinations}/${programDestinations.length} target(s) · ${activeSession.destinationHost || 'RTMP'}` : activeSession ? 'Connection: local recording' : 'Connection: offline'}</span>
+          <span>{activeProfileLabel} · {config.video.width}×{config.video.height} @ {config.video.fps}</span>
+        </footer>
+      )}
+
       <div className="st-hosts" ref={hostRef} aria-hidden="true" />
+
+      <Modal
+        open={settingsOpen}
+        onClose={() => { setSettingsOpen(false); setShortcutRecording(false); }}
+        title="Settings · Interface and workspace"
+        subtitle="Choose the interface mode, set the switch shortcut, arrange docks and save workspace layouts. Both modes share the same streaming config."
+        size="lg"
+        footer={
+          <>
+            <div className="muted grow st-modal-foot-note">Switching interface, docking panels or importing layouts never stops a live stream and never copies stream keys.</div>
+            <button type="button" className="btn btn-primary" onClick={() => { setSettingsOpen(false); setShortcutRecording(false); }}>Close</button>
+          </>
+        }
+      >
+        <div className="st-settings" data-testid="settings-modal">
+          <div className="st-settings-tabs" role="tablist" aria-label="Settings sections">
+            {([['interface', 'Interface'], ['workspace', 'Workspace & docks'], ['layouts', 'Saved layouts']] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={settingsTab === id} className={cx('st-settings-tab', settingsTab === id && 'active')} onClick={() => { setSettingsTab(id); setShortcutRecording(false); }}>{label}</button>
+            ))}
+          </div>
+
+          {settingsTab === 'interface' && (
+            <div className="st-settings-pane" data-testid="settings-interface">
+              <div className="st-mode-cards">
+                <button type="button" className={cx('st-mode-card', interfaceMode === 'obs' && 'active')} onClick={() => switchInterfaceMode('obs')} aria-pressed={interfaceMode === 'obs'}>
+                  <span className="st-mode-card-name"><Columns2 size={15} />OBS Studio Mode</span>
+                  <span className="st-mode-card-sub">Menu bar on top, preview, docked Scenes · Sources · Audio Mixer · Controls, status bar at the bottom.</span>
+                  <span className="st-mode-thumb st-thumb-obs" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+                  {interfaceMode === 'obs' && <span className="st-mode-card-on"><Check size={12} />Current mode</span>}
+                </button>
+                <button type="button" className={cx('st-mode-card', interfaceMode === 'streamlabs' && 'active')} onClick={() => switchInterfaceMode('streamlabs')} aria-pressed={interfaceMode === 'streamlabs'}>
+                  <span className="st-mode-card-name"><Sparkles size={15} />Streamlabs Mode</span>
+                  <span className="st-mode-card-sub">Icon sidebar, top toolbar, activity feed, compact Scenes / Sources / Mixer docks and a Creator Dashboard side panel.</span>
+                  <span className="st-mode-thumb st-thumb-sl" aria-hidden="true"><i /><i /><i /><i /><i /><i /></span>
+                  {interfaceMode === 'streamlabs' && <span className="st-mode-card-on"><Check size={12} />Current mode</span>}
+                </button>
+              </div>
+              <InfoNote>
+                Switching writes the current workspace layout, loads the other interface layout and keeps the project. Scenes, sources, filters, mixer channels, transitions, destinations, recording settings, profiles and hotkeys stay shared. OBS Studio Mode's Preview / Program state is restored when you return to OBS.
+              </InfoNote>
+              <div className="st-settings-row">
+                <div className="grow">
+                  <div className="label">Switch interface shortcut</div>
+                  <div className="field-hint">Press this shortcut anywhere in Broadcast Studio. Use Ctrl, Alt, Shift or Meta with a key, or a function key F1–F12. Default: Shift + I.</div>
+                </div>
+                <button type="button" className={cx('btn btn-sm', shortcutRecording && 'btn-primary')} onClick={() => setShortcutRecording((v) => !v)} data-testid="shortcut-record">
+                  <Keyboard size={13} />{shortcutRecording ? 'Press keys now… (Esc cancels)' : shortcutLabel(ui.modeShortcut)}
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => { setUi((prev) => ({ ...prev, modeShortcut: 'shift+i' })); toast.success('Interface switch shortcut reset to Shift + I.'); }} disabled={ui.modeShortcut === 'shift+i'} title="Reset shortcut to Shift + I"><RotateCcw size={12} />Reset</button>
+              </div>
+            </div>
+          )}
+
+          {settingsTab === 'workspace' && (
+            <div className="st-settings-pane" data-testid="settings-workspace">
+              <p className="st-hint">Workspace settings apply to <strong>{interfaceMode === 'obs' ? 'OBS Studio Mode' : 'Streamlabs Mode'}</strong> only. Drag the splitters in the studio to resize panels too.</p>
+              <div className="st-ws-sliders">
+                <label className="field">
+                  <div className="range-head"><span className="label">Preview size</span><span className="range-value mono">{modeLayout.previewPct}%</span></div>
+                  <input type="range" className="st-slider" min={50} max={100} step={1} value={modeLayout.previewPct} onChange={(e) => updateLayout((l) => ({ ...l, previewPct: Number(e.target.value) }))} aria-label="Preview size percent" />
+                </label>
+                <label className="field">
+                  <div className="range-head"><span className="label">Dock panel height</span><span className="range-value mono">{modeLayout.dockHeight} px</span></div>
+                  <input type="range" className="st-slider" min={170} max={480} step={5} value={modeLayout.dockHeight} onChange={(e) => updateLayout((l) => ({ ...l, dockHeight: Number(e.target.value) }))} aria-label="Dock panel height" />
+                </label>
+                {slView && (
+                  <label className="field">
+                    <div className="range-head"><span className="label">Creator sidebar width</span><span className="range-value mono">{modeLayout.rightWidth} px</span></div>
+                    <input type="range" className="st-slider" min={280} max={540} step={5} value={modeLayout.rightWidth} onChange={(e) => updateLayout((l) => ({ ...l, rightWidth: Number(e.target.value) }))} aria-label="Creator sidebar width" />
+                  </label>
+                )}
+              </div>
+              <div className="st-settings-row">
+                {slView ? (
+                  <>
+                    <button type="button" className={cx('btn btn-sm', modeLayout.railCollapsed && 'btn-primary')} onClick={() => updateLayout((l) => ({ ...l, railCollapsed: !l.railCollapsed }))}><PanelLeftClose size={13} />{modeLayout.railCollapsed ? 'Expand icon sidebar' : 'Collapse icon sidebar'}</button>
+                    <button type="button" className={cx('btn btn-sm', modeLayout.rightCollapsed && 'btn-primary')} onClick={() => updateLayout((l) => ({ ...l, rightCollapsed: !l.rightCollapsed }))}><Columns2 size={13} />{modeLayout.rightCollapsed ? 'Show creator sidebar' : 'Collapse creator sidebar'}</button>
+                  </>
+                ) : (
+                  <button type="button" className={cx('btn btn-sm', modeLayout.rightCollapsed && 'btn-primary')} onClick={() => updateLayout((l) => ({ ...l, rightCollapsed: !l.rightCollapsed }))}><Columns2 size={13} />{modeLayout.rightCollapsed ? 'Show extra docks' : 'Collapse extra docks'}</button>
+                )}
+                <button type="button" className="btn btn-sm" onClick={() => resetCurrentLayout()}><RotateCcw size={13} />Reset this mode to default</button>
+              </div>
+              <div className="st-ws-docks">
+                <div className="st-ws-docks-head"><strong>Panels &amp; docks</strong><span>Show, hide, float or reorder. Drag the title bar of a floating panel to move it; drag its bottom-right corner to resize.</span></div>
+                {modeLayout.dockOrder.map((id, idx) => {
+                  const hidden = modeLayout.hidden.includes(id);
+                  const floating = modeLayout.floating.includes(id);
+                  const primary = PRIMARY_DOCKS[interfaceMode].includes(id);
+                  return (
+                    <div key={id} className={cx('st-ws-dock-row', hidden && 'is-off')} data-testid={`ws-dock-${id}`}>
+                      <span className="st-ws-dock-name">{PANEL_TITLES[id]}{primary && <em>Primary</em>}{floating && <em className="float">Floating</em>}</span>
+                      <div className="st-ws-dock-actions">
+                        <button type="button" className="st-mini-btn" onClick={() => togglePanelHidden(id)} title={hidden ? `Show ${PANEL_TITLES[id]}` : `Hide ${PANEL_TITLES[id]}`}>{hidden ? <Eye size={12} /> : <EyeOff size={12} />}{hidden ? 'Show' : 'Hide'}</button>
+                        <button type="button" className={cx('st-mini-btn', floating && 'on')} onClick={() => (floating ? dockPanel(id) : floatPanel(id))} title={floating ? `Dock ${PANEL_TITLES[id]} back` : `Float ${PANEL_TITLES[id]}`}>{floating ? <PanelLeftClose size={12} /> : <PanelLeftOpen size={12} />}{floating ? 'Dock' : 'Float'}</button>
+                        <button type="button" className="st-mini-btn" onClick={() => updateLayout((l) => { const order = [...l.dockOrder]; const i = order.indexOf(id); const j = i - 1; if (i < 0 || j < 0) return l; [order[i], order[j]] = [order[j], order[i]]; return { ...l, dockOrder: order }; })} disabled={idx === 0} title="Move panel earlier" aria-label={`Move ${PANEL_TITLES[id]} earlier`}><ChevronUp size={12} /></button>
+                        <button type="button" className="st-mini-btn" onClick={() => updateLayout((l) => { const order = [...l.dockOrder]; const i = order.indexOf(id); const j = i + 1; if (i < 0 || j >= order.length) return l; [order[i], order[j]] = [order[j], order[i]]; return { ...l, dockOrder: order }; })} disabled={idx === modeLayout.dockOrder.length - 1} title="Move panel later" aria-label={`Move ${PANEL_TITLES[id]} later`}><ChevronDown size={12} /></button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {settingsTab === 'layouts' && (
+            <div className="st-settings-pane" data-testid="settings-layouts">
+              <div className="st-settings-row">
+                <label className="field grow">
+                  <span className="label">Save current {interfaceMode === 'obs' ? 'OBS Studio' : 'Streamlabs'} workspace layout</span>
+                  <input className="input input-sm" value={layoutName} maxLength={48} placeholder={`${interfaceMode === 'obs' ? 'OBS Studio' : 'Streamlabs'} layout ${ui.savedLayouts.filter((s) => s.mode === interfaceMode).length + 1}`} onChange={(e) => setLayoutName(e.target.value)} aria-label="Workspace layout name" />
+                </label>
+                <button type="button" className="btn btn-primary" onClick={saveCurrentLayout} data-testid="save-layout"><Save size={13} />Save layout</button>
+              </div>
+              <div className="st-settings-row">
+                <button type="button" className="btn btn-sm" onClick={exportWorkspaceLayouts}><Download size={13} />Export workspace layouts (.json)</button>
+                <button type="button" className="btn btn-sm" onClick={() => layoutFileRef.current?.click()}><Upload size={13} />Import workspace layouts…</button>
+                <button type="button" className="btn btn-sm" onClick={() => { resetCurrentLayout('obs'); resetCurrentLayout('streamlabs'); }}><RotateCcw size={13} />Reset both defaults</button>
+              </div>
+              <p className="st-hint">Saved layouts store panel visibility, floating positions, order, preview size, dock height, sidebar state, creator tab and Streamlabs accent. Export includes the current OBS and Streamlabs layouts and all saved layouts. Import replaces the current layouts and adds saved layouts. Scenes, sources, stream keys and mixer data are never in a workspace file and do not change on import.</p>
+              {layoutMsg && <InfoNote>{layoutMsg}</InfoNote>}
+              <div className="st-ws-layouts">
+                {ui.savedLayouts.length === 0 ? (
+                  <p className="st-hint">No saved layouts yet. Name the current arrangement and choose <strong>Save layout</strong>.</p>
+                ) : ui.savedLayouts.map((entry) => (
+                  <div key={entry.id} className="st-ws-layout-row" data-testid={`saved-layout-${entry.name}`}>
+                    <span className={cx('st-ws-mode-chip', entry.mode)}>{entry.mode === 'obs' ? 'OBS' : 'Streamlabs'}</span>
+                    <span className="grow truncate"><strong>{entry.name}</strong><small>Preview {entry.layout.previewPct}% · docks {entry.layout.dockOrder.length - entry.layout.hidden.length}/{entry.layout.dockOrder.length} · {new Date(entry.savedAt).toLocaleString()}</small></span>
+                    <button type="button" className="btn btn-sm btn-soft" onClick={() => applySavedLayout(entry)}>Apply</button>
+                    <button type="button" className="st-mini-btn" onClick={() => deleteSavedLayout(entry.id)} title={`Delete layout ${entry.name}`} aria-label={`Delete layout ${entry.name}`}><Trash2 size={12} /></button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
 
       <AssetPicker
         open={picker.open}
@@ -2712,18 +3823,19 @@ export default function StreamingPage() {
       <Modal
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
-        title="Streaming Studio shortcuts"
+        title="MODUS Broadcast Studio shortcuts"
         subtitle="Operate scenes, audio and recording from the keyboard. Shortcuts are off while you type in a field or while another dialog is open."
         size="md"
         footer={<button type="button" className="btn btn-primary" onClick={() => setShortcutsOpen(false)}>Close</button>}
       >
         <div className="st-form">
           {([
+            { keys: shortcutLabel(ui.modeShortcut).split(' + '), label: 'Switch between OBS Studio Mode and Streamlabs Mode. The setting is in Settings → Interface and can be changed there.' },
             { keys: ['1', '…', '9'], label: 'Switch to scene 1–9 with the selected transition.' },
             { keys: ['T'], label: 'Take the next scene with the selected transition.' },
             { keys: ['Shift', 'T'], label: 'Cut to the next scene now, without a transition.' },
-            { keys: ['O'], label: 'Turn Studio Mode on or off. In Studio Mode, scene clicks load Preview and do not change the Program.' },
-            { keys: ['P'], label: 'In Studio Mode, take the Preview scene to Program with the selected transition.' },
+            { keys: ['O'], label: 'OBS Studio Mode only: turn Studio Mode on or off. In Studio Mode, scene clicks load Preview and do not change the Program.' },
+            { keys: ['P'], label: 'OBS Studio Mode only: in Studio Mode, take the Preview scene to Program with the selected transition.' },
             { keys: ['V'], label: 'Open or close the Multiview grid of all scenes.' },
             { keys: ['M'], label: 'Mute or unmute the microphone strip.' },
             { keys: ['N'], label: 'Turn microphone monitoring in headphones on or off.' },
@@ -2764,7 +3876,7 @@ export default function StreamingPage() {
         <div className="st-form st-projector-form" data-testid="projector-dialog">
           {fullscreen && (
             <InfoNote tone="green">
-              <span>The canvas is in full screen in this window. Press Esc or the Exit projector button to return to Streaming Studio.</span>
+              <span>The canvas is in full screen in this window. Press Esc or the Exit projector button to return to Broadcast Studio.</span>
               <button type="button" className="btn btn-sm" onClick={exitProjectorFullscreen}><Minimize2 size={12} />Exit projector</button>
             </InfoNote>
           )}
@@ -2815,9 +3927,9 @@ export default function StreamingPage() {
               <Toggle checked={projectorFullscreen} onChange={setProjectorFullscreen} label="Open the pop-out in full screen" hint="The pop-out fills its screen. Press Esc in the pop-out to leave full screen, or use its Full screen and Close projector buttons." />
             </>
           ) : (
-            <p className="st-hint">The projector fills this window with the canvas and hides editor overlays. Press Esc or click <strong>Exit projector</strong> (top right) to return to Streaming Studio. This uses the screen this window is on; choose Pop-out window to place the projector on another screen.</p>
+            <p className="st-hint">The projector fills this window with the canvas and hides editor overlays. Press Esc or click <strong>Exit projector</strong> (top right) to return to Broadcast Studio. This uses the screen this window is on; choose Pop-out window to place the projector on another screen.</p>
           )}
-          <p className="st-hint">The projector mirrors the live canvas. It does not change what is streamed or recorded. Keep Streaming Studio open while a projector is open.</p>
+          <p className="st-hint">The projector mirrors the live canvas. It does not change what is streamed or recorded. Keep MODUS Broadcast Studio open while a projector is open.</p>
         </div>
       </Modal>
 
@@ -2836,10 +3948,111 @@ export default function StreamingPage() {
       </Modal>
 
       <Modal
+        open={templateOpen}
+        onClose={() => setTemplateOpen(false)}
+        title="Scene templates"
+        subtitle="Start a new collection from a ready-made broadcast layout. Templates use real scenes, text, capture slots and widgets."
+        size="xl"
+        footer={
+          <>
+            <div className="muted grow st-modal-foot-note">Templates replace the current scenes. Destinations, stream keys, mixer settings and output settings stay as they are.</div>
+            <button type="button" className="btn btn-primary" onClick={() => setTemplateOpen(false)}>Close</button>
+          </>
+        }
+      >
+        <div className="st-template-grid" data-testid="template-grid">
+          {BROADCAST_PRESETS.map((preset) => (
+            <div key={preset.id} className="st-template-card">
+              <div>
+                <strong>{preset.name}</strong>
+                <p>{preset.description}</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm btn-soft"
+                onClick={() => applyPreset(preset)}
+                disabled={!canWrite || Boolean(activeSession)}
+                title={activeSession ? 'Stop the active stream or recording before you replace the scenes' : !canWrite ? 'Read-only role' : `Use the ${preset.name} template`}
+              ><LayoutTemplate size={12} />Use template</button>
+            </div>
+          ))}
+        </div>
+        <p className="st-hint">Screen / window and webcam sources in a template need a click to start each session. Open a template source and choose its screen, camera or image before you go live.</p>
+      </Modal>
+
+      <Modal
+        open={Boolean(importPreview)}
+        onClose={() => setImportPreview(null)}
+        title="Review scene import"
+        subtitle={importPreview ? `${importPreview.fileName} · ${importPreview.result.report.formatLabel}` : ''}
+        size="xl"
+        footer={
+          <>
+            <div className="muted grow st-modal-foot-note">Review before applying. Applying replaces the current scenes; stream keys, destinations, mixer and output settings stay unchanged.</div>
+            <button type="button" className="btn" onClick={() => setImportPreview(null)}>Cancel</button>
+            <button type="button" className="btn btn-primary" onClick={applyImport} disabled={!canWrite} title={!canWrite ? 'Read-only role' : 'Apply the imported scenes'}><Upload size={14} />Apply import</button>
+          </>
+        }
+      >
+        {importPreview && (() => {
+          const r = importPreview.result.report;
+          return (
+            <div className="st-form st-import-preview">
+              <div className="st-import-stats">
+                <div><span>Scenes</span><strong>{r.scenesImported}</strong></div>
+                <div><span>Sources</span><strong>{r.sourcesImported}</strong></div>
+                <div><span>Filters imported</span><strong>{r.filtersImported}</strong></div>
+                <div><span>Filters skipped</span><strong>{r.filtersSkipped}</strong></div>
+                <div><span>Not imported</span><strong>{r.unsupported.length}</strong></div>
+              </div>
+              {r.unsupported.length > 0 && (
+                <section className="st-import-section">
+                  <h4><AlertTriangle size={14} />Not imported ({r.unsupported.length})</h4>
+                  <ul>
+                    {r.unsupported.map((u, i) => (
+                      <li key={`${u.type}-${u.name}-${i}`}><strong>{u.name}</strong> <span className="mono-small">{u.type}</span> — {u.reason}</li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {r.warnings.length > 0 && (
+                <section className="st-import-section">
+                  <h4><Info size={14} />Check before you go live ({r.warnings.length})</h4>
+                  <ul>
+                    {r.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                  </ul>
+                </section>
+              )}
+              {r.notes.length > 0 && (
+                <section className="st-import-section">
+                  <h4><Check size={14} />Migration notes</h4>
+                  <ul>
+                    {r.notes.map((n, i) => <li key={i}>{n}</li>)}
+                  </ul>
+                </section>
+              )}
+              <section className="st-import-section">
+                <h4><Layers size={14} />Scenes in this import</h4>
+                <div className="st-import-scenes">
+                  {importPreview.result.scenes.map((sc) => (
+                    <div key={sc.id} className="st-import-scene">
+                      <span className="truncate grow">{sc.name}{sc.id === importPreview.result.activeSceneId ? ' · active' : ''}</span>
+                      <span className="mono-small">{sc.sources.length} source{sc.sources.length === 1 ? '' : 's'}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+              <InfoNote tone="blue">Nothing changes in OBS or Streamlabs. Imported screen, window, game and camera captures are slots: start them again and choose the device or window. OBS browser sources, NDI, network video and binary plugins are listed above and are not imported.</InfoNote>
+            </div>
+          );
+        })()}
+      </Modal>
+
+      <Modal
         open={pluginsOpen}
         onClose={() => setPluginsOpen(false)}
-        title="Plugins & capabilities"
-        subtitle="Native MODUS filters run for real. OBS and Streamlabs binaries are scanned read-only, reported, and never loaded."
+        title="MODUS Plugin Manager"
+        subtitle="Inspect native MODUS filters and scan OBS / Streamlabs plugin folders read-only. Binaries are reported and never loaded or executed."
         size="xl"
         footer={<button type="button" className="btn btn-primary" onClick={() => setPluginsOpen(false)}>Close</button>}
       >

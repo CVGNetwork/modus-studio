@@ -85,6 +85,15 @@ type UpdateDownloadState = {
   version: string;
 };
 
+type UpdateAutoState = {
+  enabled: boolean;
+  skippedVersion: string;
+  nextCheckAt: string;
+  lastRunAt: string;
+  status: 'idle' | 'disabled' | 'no-feed' | 'checking' | 'downloading' | 'installing' | 'waiting' | 'error';
+  message: string;
+};
+
 type UpdateStatus = {
   currentVersion: string;
   platform: 'windows' | 'linux' | 'unsupported';
@@ -98,6 +107,7 @@ type UpdateStatus = {
   check: UpdateCheck | null;
   pending: PendingUpdate | null;
   download: UpdateDownloadState;
+  auto: UpdateAutoState;
 };
 
 const PLATFORM_INFO: Record<string, { title: string; icon: any; badge: string; filename: string; fallbackNotes: string; steps: string[]; directPath: string }> = {
@@ -112,7 +122,7 @@ const PLATFORM_INFO: Record<string, { title: string; icon: any; badge: string; f
       'Press Download for Windows and wait for the ZIP file.',
       'Extract all files to a folder. Keep MODUS.exe, runtime, server and dist in the same folder.',
       'Easy install: double-click Install MODUS.cmd. It copies MODUS to %LOCALAPPDATA%\\Programs\\MODUS, adds Desktop and Start Menu shortcuts and starts the app. No admin rights are needed. Or double-click MODUS.exe to run from this folder; Start MODUS.cmd is a console fallback. Windows SmartScreen may warn because the launcher is unsigned: choose More info → Run anyway if you trust the source.',
-      'The app opens http://127.0.0.1:8787/. First start creates the data folder and the demo workspace. No account, no access key and no server from the publisher are needed for local use. Updates are checked online: open Download → Updates (or tray → Check for updates). The update feed is built into this package.',
+      'The app opens http://127.0.0.1:8787/. First start creates the data folder and the demo workspace. No account, no access key and no server from the publisher are needed for local use. With internet access, updates are checked automatically when the app starts and every 10 minutes; you can also open Download → Updates (or tray → Check for updates). The update feed is built into this package.',
     ],
   },
   linux: {
@@ -126,7 +136,7 @@ const PLATFORM_INFO: Record<string, { title: string; icon: any; badge: string; f
       'Press Download for Linux and wait for the tar.gz file.',
       'Run: tar -xzf modus-linux-x64.tar.gz && cd MODUS',
       'Run: bash start-modus.sh (or chmod +x start-modus.sh, then ./start-modus.sh). MODUS opens your browser when xdg-open is available.',
-      'First start creates the data folder and the demo workspace. No account, no access key and no server from the publisher are needed for local use. After you install an update from Download → Updates, stop the server and run start-modus.sh again to apply it.',
+      'First start creates the data folder and the demo workspace. No account, no access key and no server from the publisher are needed for local use. Updates are checked and downloaded automatically when the internet is available. Stop the server and run start-modus.sh again to apply a downloaded update, or install it from Download → Updates.',
     ],
   },
 };
@@ -203,6 +213,18 @@ export default function DownloadPage() {
     return () => clearInterval(timer);
   }, [upd?.download?.busy, toast]);
 
+  // Keep this page in step with background automatic update checks while it is open.
+  useEffect(() => {
+    if (!upd?.auto?.enabled || upd.download.busy) return;
+    const timer = setInterval(async () => {
+      try {
+        const s = await api<UpdateStatus>('/api/update/status');
+        setUpd((prev) => (prev && prev.download.busy ? prev : s));
+      } catch { /* the server may be restarting or unreachable for a moment */ }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [upd?.auto?.enabled, upd?.download?.busy]);
+
   useEffect(() => {
     if (!data || typeof window === 'undefined' || window.location.hash !== '#updates') return;
     const t = setTimeout(() => document.getElementById('updates')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
@@ -244,6 +266,20 @@ export default function DownloadPage() {
       toast.success(s.feedConfigured ? 'Update feed saved.' : 'Update feed cleared.');
     } catch (e: any) {
       toast.error(e?.message || 'Could not save the update feed.');
+    } finally {
+      setUpdBusy('');
+    }
+  };
+
+  const setAuto = async (enabled: boolean) => {
+    setUpdBusy('auto');
+    try {
+      const s = await api<UpdateStatus>('/api/update/auto', { method: 'PUT', body: { enabled } });
+      setUpd(s);
+      setInstallResult(null);
+      toast.success(s.auto.enabled ? 'Automatic updates turned on.' : 'Automatic updates turned off.');
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not change the automatic update setting.');
     } finally {
       setUpdBusy('');
     }
@@ -536,7 +572,7 @@ export default function DownloadPage() {
                 <span className="dl-ic"><RefreshCw size={16} /></span>
                 <div>
                   <h2>Standalone app &amp; updates</h2>
-                  <p>Installed copies check an update feed, download the package, verify SHA-256 and install it without touching your data.</p>
+                  <p>Installed copies check an update feed automatically, download the package, verify SHA-256 and install it without touching your data.</p>
                 </div>
               </div>
 
@@ -581,9 +617,35 @@ export default function DownloadPage() {
                     <p className="dl-update-help">Paste the link to <code>latest.json</code> from the publisher. Remote feed URLs must use <code>https://</code>; <code>http://</code> is accepted only for localhost testing.</p>
                   </div>
 
+                  <div className="dl-update-box">
+                    <div className="dl-update-head">
+                      <span className="dl-update-title"><RefreshCw size={14} />Automatic updates</span>
+                      <Badge tone={upd.auto.enabled ? 'green' : 'neutral'}>{upd.auto.enabled ? 'ON' : 'OFF'}</Badge>
+                    </div>
+                    <p className="dl-update-help">
+                      When this computer has internet access, MODUS checks the update feed when it starts and every 10 minutes. It downloads a new version, checks its size and SHA-256, installs it and restarts by itself. Automatic restarts wait for active render jobs, recording imports, workflows and live streams to finish.
+                    </p>
+                    <div className="dl-update-actions">
+                      <button type="button" className="btn btn-sm" onClick={() => setAuto(!upd.auto.enabled)} disabled={!!updBusy || upd.download.busy}>
+                        {updBusy === 'auto' ? <Spinner size={13} /> : <RefreshCw size={14} />}
+                        {upd.auto.enabled ? 'Turn off automatic updates' : 'Turn on automatic updates'}
+                      </button>
+                      {upd.auto.enabled && upd.auto.nextCheckAt && <span className="fs-11 muted">Next check {formatDate(upd.auto.nextCheckAt)}</span>}
+                    </div>
+                    {upd.auto.enabled && upd.auto.message && (
+                      <p className="dl-update-help" role="status">{upd.auto.message}</p>
+                    )}
+                    {upd.auto.enabled && upd.auto.skippedVersion && upd.check?.latestVersion === upd.auto.skippedVersion && !/skipped/i.test(upd.auto.message || '') && (
+                      <p className="dl-update-help">Automatic install is skipped for v{upd.auto.skippedVersion}. Press Download update to get it.</p>
+                    )}
+                    {!upd.auto.enabled && (
+                      <p className="dl-update-help">MODUS will not check or download updates by itself. Use Check for updates below when you want an update.</p>
+                    )}
+                  </div>
+
                   {!upd.feedConfigured && (
                     <InfoNote tone="amber" icon={<Info size={15} />}>
-                      <strong>No update feed is configured yet.</strong> This MODUS build has no default feed. Paste the publisher's <code>latest.json</code> link above and press Save feed, or set <code>MODUS_UPDATE_URL</code> in <code>.env</code> and restart. Without a feed, MODUS cannot check for updates.
+                      <strong>No update feed is configured yet.</strong> This MODUS build has no default feed. Paste the publisher's <code>latest.json</code> link above and press Save feed, or set <code>MODUS_UPDATE_URL</code> in <code>.env</code> and restart. Automatic updates also need this feed.
                     </InfoNote>
                   )}
 
@@ -640,9 +702,13 @@ export default function DownloadPage() {
                         </button>
                       </div>
                       <p className="dl-update-help">
-                        {upd.autoRestartSupported
-                          ? 'MODUS closes, applies the verified update and opens again automatically.'
-                          : 'This MODUS server was not started by MODUS.exe. The update installs the next time MODUS starts: close this server window (or use tray → Quit MODUS), then open MODUS again.'}
+                        {upd.auto.enabled
+                          ? (upd.autoRestartSupported
+                              ? 'Automatic updates are on. MODUS installs this update and restarts after active work finishes. You can also install it now.'
+                              : 'Automatic updates are on. MODUS installs this update the next time it starts. You can also arm it now.')
+                          : (upd.autoRestartSupported
+                              ? 'MODUS closes, applies the verified update and opens again automatically.'
+                              : 'This MODUS server was not started by MODUS.exe. The update installs the next time MODUS starts: close this server window (or use tray → Quit MODUS), then open MODUS again.')}
                       </p>
                     </div>
                   )}
@@ -669,7 +735,7 @@ export default function DownloadPage() {
                           {updBusy === 'download' ? <Spinner size={13} /> : <Download size={14} />}Download update
                         </button>
                       </div>
-                      <p className="dl-update-help">MODUS downloads the package to <code>data/updates</code> and checks its size and SHA-256. Nothing is replaced until you press Install.</p>
+                      <p className="dl-update-help">MODUS downloads the package to <code>data/updates</code> and checks its size and SHA-256. With automatic updates on, MODUS does this for you at the next check. Nothing is replaced until install.</p>
                     </div>
                   )}
 
@@ -756,7 +822,7 @@ export default function DownloadPage() {
                   <li><strong>Upload the files</strong> to one HTTPS folder or a GitHub Releases tag. Keep <code>latest.json</code> next to the package files: relative file links in the feed resolve beside it.</li>
                   <li><strong>Set the host variables</strong> in this computer's <code>.env</code>: <code>MODUS_DOWNLOAD_BASE_URL=https://your-host/modus</code> and <code>MODUS_UPDATE_URL=https://your-host/modus/latest.json</code>. Restart MODUS. This page then shows the public links here.</li>
                   <li><strong>Preconfigure new installs:</strong> rebuild with those two variables set. The build writes <code>update-defaults.json</code> into each package, so new copies check the feed automatically. On any installed copy you can also paste the feed link in Download → Updates.</li>
-                  <li><strong>For each new version:</strong> run <code>bun run build</code> and <code>bun run downloads:build</code>, then upload the new package files and <code>latest.json</code> to the same place. Installed copies find the update with Check for updates.</li>
+                  <li><strong>For each new version:</strong> run <code>bun run build</code> and <code>bun run downloads:build</code>, then upload the new package files and <code>latest.json</code> to the same place. Installed copies with automatic updates on find, download and install it with no button press.</li>
                 </ol>
               )}
 

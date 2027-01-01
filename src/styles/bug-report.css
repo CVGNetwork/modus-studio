@@ -1,0 +1,14 @@
+/* Automatic bug report dialog */
+.bug-form { display: flex; flex-direction: column; gap: 14px; }
+.bug-form .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bug-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; width: 100%; }
+.bug-list { display: flex; flex-direction: column; gap: 8px; }
+.bug-item { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; background: rgba(10, 10, 10, 0.55); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bug-item-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bug-item-title { font-weight: 600; font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; }
+.bug-item-msg { font-size: 11.5px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.bug-item-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--dim); }
+.bug-item-meta span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.bug-item-meta code { font-family: var(--font-mono); font-size: 10px; background: rgba(255, 255, 255, 0.055); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; color: var(--text); }
+.bug-item-meta a { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); text-decoration: underline; }
+.dash-rate-pill.dash-bug-pill svg { color: var(--accent); }

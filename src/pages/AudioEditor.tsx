@@ -866,7 +866,7 @@ export default function AudioEditor() {
                   <span className="mono-small">{fmtTime(currentTime)} / {fmtTime(srcDur)}</span>
                   <div className="row gap-6">
                     <button type="button" className="btn btn-sm" onClick={() => setPickerOpen(true)}><RefreshCw size={13} />Replace</button>
-                    <Link to="/editor" className="btn btn-sm btn-ghost">Open Video Editor <ArrowRight size={13} /></Link>
+                    <Link to="/video-pro" className="btn btn-sm btn-ghost">Open Video Studio Pro <ArrowRight size={13} /></Link>
                   </div>
                 </div>
               </>
@@ -1248,10 +1248,10 @@ export default function AudioEditor() {
               )}
               <div className="ae-result-actions">
                 <button type="button" className="btn btn-sm btn-soft" onClick={() => { setSource(result); toast.info('Loaded the result as the new source.'); }}><AudioLines size={14} />Use as source</button>
-                <Link to="/editor" className="btn btn-sm"><ArrowRight size={14} />Open in Video Editor</Link>
+                <Link to="/video-pro" className="btn btn-sm"><ArrowRight size={14} />Open in Video Studio Pro</Link>
                 <a className="btn btn-sm" href={`/api/assets/${result.id}/download`}><Download size={14} />Download</a>
               </div>
-              <p className="field-hint">For several effects in one pass, use the FX Rack tab. You can also load the result as the new source. Mix multiple tracks in the Video Editor timeline or Music Video Studio. The source asset is never changed.</p>
+              <p className="field-hint">For several effects in one pass, use the FX Rack tab. You can also load the result as the new source. Mix multiple tracks in Video Studio Pro or Music Video Studio. The source asset is never changed.</p>
             </section>
           ) : (
             <section className="studio-panel ae-placeholder">

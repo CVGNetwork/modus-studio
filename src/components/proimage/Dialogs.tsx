@@ -739,17 +739,16 @@ export function IntegrationDialog({ open, doc, projectDefault, onClose, onNotify
 
   const q = () => (projectId ? `&project=${encodeURIComponent(projectId)}` : '');
   const saveHere = async () => { const a = await ensureAsset('save'); if (a) onNotify?.(`Saved “${a.name}” to the MODUS Asset Library${projectId ? ' and project' : ''}.`, 'success'); };
-  const openIn = async (target: 'design' | 'photo' | 'image' | 'video' | 'editor' | 'gif') => {
+  const openIn = async (target: 'design' | 'photo' | 'image' | 'video' | 'gif') => {
     const label = target === 'image' ? 'ai' : target;
     const a = await ensureAsset(label);
     if (!a) return;
-    onNotify?.(`Transferred “${a.name}” to ${target === 'image' ? 'AI Studio (Image Studio)' : target === 'design' ? 'Design Studio' : target === 'photo' ? 'Photo Studio' : target === 'video' ? 'Video Studio' : target === 'editor' ? 'Video Editor' : 'GIF Studio'}.`, 'success');
+    onNotify?.(`Transferred “${a.name}” to ${target === 'image' ? 'AI Studio (Image Studio)' : target === 'design' ? 'Design Studio' : target === 'photo' ? 'Photo Studio' : target === 'video' ? 'Video Studio' : 'GIF Studio'}.`, 'success');
     const paths: Record<string, string> = {
       design: `/design?asset=${a.id}${q()}`,
       photo: `/photo?asset=${a.id}${q()}`,
       image: `/image?asset=${a.id}${q()}&prompt=${encodeURIComponent(`Refine the imported Image Studio Pro composite “${doc.name}”`)}`,
       video: `/video?asset=${a.id}${q()}`,
-      editor: `/editor?project=${encodeURIComponent(projectId || '')}`,
       gif: `/gif?asset=${a.id}${q()}`,
     };
     onClose();
@@ -787,7 +786,6 @@ export function IntegrationDialog({ open, doc, projectDefault, onClose, onNotify
           <Row title="Photo Studio" sub="Open the PNG as a layered editing source in the MODUS Photo Studio." icon={<Monitor size={16} />} action="Open in Photo Studio" label="photo" onClick={() => openIn('photo')} />
           <Row title="AI Studio (Image Studio)" sub="Open the PNG as the img2img reference in MODUS Image Studio / AI Studio." icon={<Search size={16} />} action="Send to AI Studio" label="ai" onClick={() => openIn('image')} />
           <Row title="Video Studio" sub="Open the PNG as the Image → Video reference for a new motion scene." icon={<Play size={16} />} action="Send to Video Studio" label="video" onClick={() => openIn('video')} />
-          <Row title="Video Editor" sub="Attach the asset to the destination project and open its timeline in the Video Editor." icon={<Monitor size={16} />} action="Open Project in Video Editor" label="editor" onClick={() => openIn('editor')} />
           <Row title="GIF Studio" sub="Open the PNG for GIF, loop and sticker creation." icon={<Play size={16} />} action="Open in GIF Studio" label="gif" onClick={() => openIn('gif')} />
           <Row title="Video Studio / Brand assets via Design Studio" sub="For thumbnails and brand kits, use Design Studio above; its presets include YouTube thumbnails and social covers." icon={<InfoIcon size={16} />} action="Open Design Studio" label="design" onClick={() => openIn('design')} />
         </div>

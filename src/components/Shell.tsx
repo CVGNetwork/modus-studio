@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Sparkles, FolderKanban, Images, Wand2, PenTool, SlidersHorizontal, Clapperboard, Film, Disc3, Music, AudioLines,
+  LayoutDashboard, Sparkles, FolderKanban, Images, Wand2, PenTool, SlidersHorizontal, Clapperboard, Disc3, Music, AudioLines,
   Captions, Scissors, ImagePlay, Box, Workflow, RefreshCw, MonitorPlay, Cpu, Share2, Settings, Search, Menu, X, ChevronDown, Command, CircleDot, ShieldCheck, BookOpen, Radio,
-  Palette, ExternalLink, Maximize2, Download, MoreHorizontal,
+  Palette, ExternalLink, Maximize2, Download, MoreHorizontal, PersonStanding,
 } from 'lucide-react';
 import { useAuth, useToast, useWorkspace } from '../lib/store';
 import { useVisitedPanes } from '../lib/panes';
@@ -12,6 +12,7 @@ import { initNowPlaying } from '../lib/nowPlaying';
 import NowPlayingBar from './NowPlayingBar';
 import { BrandMark } from './BrandMark';
 import { AppearanceControls } from './AppearanceControls';
+import WelcomeModal from './WelcomeModal';
 import { isPopoutWindow, openToolWindow, popoutUrl } from '../lib/windows';
 import { cx } from './ui';
 
@@ -42,13 +43,12 @@ export const NAV: NavSection[] = [
     label: 'Produce',
     items: [
       { path: '/video-pro', label: 'Video Studio Pro', icon: Palette, desc: 'Seven pro workspaces: edit, motion VFX, encode, audio, puppets, animate and plugins' },
-      { path: '/editor', label: 'Video Editor', icon: Film, desc: 'Multitrack timeline editor with titles, audio and export' },
       { path: '/music-videos', label: 'Music Video Studio', icon: Disc3, desc: 'Beat-synced AMV, GMV, lyric and cinematic music videos' },
-      { path: '/music', label: 'Music Studio', icon: Music, desc: 'DAW, drum machine, synths, composer and WAV render' },
       { path: '/music-pro', label: 'Music Studio Pro', icon: Music, desc: 'Twelve DAW workspaces, shared engine, instruments, audio editor, mixer, AI music and mastering' },
       { path: '/audio', label: 'Audio Editor', icon: AudioLines, desc: 'Trim, clean, restore, effect and synthesize audio' },
       { path: '/captions', label: 'Caption Studio', icon: Captions, desc: 'Transcribe, style, translate, burn in and export SRT/VTT' },
-      { path: '/streaming', label: 'Streaming Studio', icon: Radio, desc: 'OBS-style scenes, Studio Mode, filters, widgets, multistream RTMP and recording' },
+      { path: '/broadcast', label: 'MODUS Broadcast Studio', icon: Radio, desc: 'OBS-style scenes, templates, widgets, recording and multistream RTMP' },
+      { path: '/vtuber', label: 'MODUS VTuber Studio', icon: PersonStanding, desc: '2D and VRM avatar studio: auto-rig, tracking, poses, keyframes, drawing, MIDI, lip sync, emotes, automation and output' },
       { path: '/clipper', label: 'Auto Clipper', icon: Scissors, desc: 'Automatic gameplay highlights for Shorts, Reels and TikTok' },
       { path: '/gif', label: 'GIF Studio', icon: ImagePlay, desc: 'Video and image to GIF, boomerang loops and stickers' },
       { path: '/animation', label: '3D & Animation', icon: Box, desc: '3D scene builder, materials, lights, keyframes and GLB export' },
@@ -90,9 +90,7 @@ const PRIMARY_NAV: { path: string; label: string; icon: any; tier: 'always' | 's
   { path: '/projects', label: 'Projects', icon: FolderKanban, tier: 'sm' },
   { path: '/image-pro', label: 'Image Studio Pro', icon: Wand2, tier: 'md' },
   { path: '/video-pro', label: 'Video Studio Pro', icon: Clapperboard, tier: 'always' },
-  { path: '/editor', label: 'Video Editor', icon: Film, tier: 'md' },
   { path: '/music-pro', label: 'Music Studio Pro', icon: Music, tier: 'md' },
-  { path: '/music', label: 'Music Studio', icon: Music, tier: 'lg' },
   { path: '/audio', label: 'Audio Editor', icon: AudioLines, tier: 'lg' },
 ];
 
@@ -297,7 +295,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <BrandMark size={44} />
           <div>
             <div className="brand-name">MOD<span className="brand-hot">U</span>S<span className="brand-dot">.</span></div>
-            <div className="brand-sub">CVG NETWORK STUDIOS</div>
+            <div className="brand-sub" title={studioName}>{studioName.toUpperCase()}</div>
           </div>
           <button className="btn btn-ghost btn-icon sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Close menu"><X size={18} /></button>
         </div>
@@ -514,6 +512,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
+      <WelcomeModal />
     </div>
   );
 }

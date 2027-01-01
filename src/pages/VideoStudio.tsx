@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Clapperboard, Sparkles, Film, ArrowRight, Image as ImageIcon, Shuffle, Download, Library, Info, X,
+  Clapperboard, Sparkles, Film, Image as ImageIcon, Shuffle, Download, Library, Info, X,
   Camera, Layers, Play, ShieldCheck, Cpu, RefreshCw, AlertTriangle, CheckCircle2, MonitorPlay, Clock, Wand2,
 } from 'lucide-react';
 import { PageHeader, Badge, Segmented, RangeField, Spinner, InfoNote, EmptyState, AssetPicker, AssetThumb, ProgressBar } from '../components/ui';
@@ -154,12 +154,6 @@ export default function VideoStudio() {
     }
   };
 
-  const sendToEditor = (asset: Asset) => {
-    localStorage.setItem('modus.editor.pending', JSON.stringify({ assetId: asset.id, name: asset.name, at: Date.now() }));
-    toast.success('Sent to Video Editor. The clip is queued on V1.');
-    navigate(`/editor${projectId ? `?project=${projectId}` : ''}`);
-  };
-
   const previewStyle = useMemo(() => {
     const maxW = aspect === '9:16' ? 235 : aspect === '1:1' ? 400 : 780;
     return { aspectRatio: aspect.replace(':', ' / '), width: '100%', maxWidth: maxW, margin: '0 auto' } as React.CSSProperties;
@@ -175,7 +169,7 @@ export default function VideoStudio() {
         actions={
           <>
             <Badge tone="green" dot>MODUS Motion Engine</Badge>
-            <Link to="/editor" className="btn"><Film size={15} />Open Video Editor</Link>
+            <Link to="/video-pro" className="btn"><Film size={15} />Open Video Studio Pro</Link>
           </>
         }
       />
@@ -341,7 +335,7 @@ export default function VideoStudio() {
                   </div>
                   <div className="row gap-8 wrap">
                     <a className="btn btn-soft" href={`/api/assets/${result.id}/download`}><Download size={15} />Download</a>
-                    <button className="btn btn-primary" onClick={() => sendToEditor(result)} disabled={!canWrite}><Film size={15} />Send to Video Editor<ArrowRight size={14} /></button>
+                    <Link className="btn btn-primary" to="/video-pro"><Film size={15} />Open Video Studio Pro</Link>
                     <Link className="btn btn-ghost btn-icon" to="/assets" title="Open Asset Library"><Library size={16} /></Link>
                   </div>
                 </div>
@@ -386,7 +380,7 @@ export default function VideoStudio() {
             <div className="vs-how-grid">
               <div><span className="vs-how-num">01</span><strong>Original scene art</strong><p>Your prompt and style select the palette, composition and title treatment. Two original procedural frames are rendered locally.</p></div>
               <div><span className="vs-how-num">02</span><strong>Real camera motion</strong><p>FFmpeg animates the frames with a continuous push, pull or pan, then blends a dissolve between both shots.</p></div>
-              <div><span className="vs-how-num">03</span><strong>Graded master</strong><p>Color grade, fade in/out, H.264 MP4 at 30fps. The result lands in the Asset Library and can go straight to the Video Editor.</p></div>
+              <div><span className="vs-how-num">03</span><strong>Graded master</strong><p>Color grade, fade in/out, H.264 MP4 at 30fps. The result lands in the Asset Library, ready to download or use in other studios.</p></div>
             </div>
           </div>
         </section>
@@ -440,8 +434,8 @@ export default function VideoStudio() {
 
           <div className="studio-panel vs-tip">
             <div className="studio-panel-title"><span><ShieldCheck size={15} style={{ verticalAlign: '-2px', marginRight: 6, color: 'var(--accent)' }} />Production note</span></div>
-            <p className="muted fs-12 lh-16">Motion Engine outputs are original procedural visuals generated on this computer. For live-action or character animation with true image-to-video, connect a compatible ComfyUI video workflow or keep building multi-scene edits in the Video Editor.</p>
-            <button className="btn btn-sm btn-soft" onClick={() => sendToEditor(result || { id: '', name: '' } as Asset)} disabled={!result || !canWrite}><Film size={13} />Continue in Video Editor</button>
+            <p className="muted fs-12 lh-16">Motion Engine outputs are original procedural visuals generated on this computer. For live-action or character animation with true image-to-video, connect a compatible ComfyUI video workflow or keep building multi-scene edits in Video Studio Pro.</p>
+            <Link className="btn btn-sm btn-soft" to="/video-pro"><Film size={13} />Open Video Studio Pro</Link>
           </div>
         </aside>
       </div>

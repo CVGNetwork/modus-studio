@@ -1,4 +1,4 @@
-// Streaming Studio plugin capabilities.
+// MODUS Broadcast Studio plugin capabilities (MODUS Plugin Manager).
 // Native MODUS filters run in the browser. OBS / Streamlabs installs are scanned
 // read-only and reported only: their binary plugins are never loaded or executed.
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -159,14 +159,14 @@ export async function getStreamPluginCatalog(): Promise<StreamPluginCatalog> {
     streamlabs: {
       installed: slInstalled,
       roots: slRootList,
-      note: 'Streamlabs Desktop / Streamlabs OBS is not loaded. Its themes, widgets and plugin binaries are not executed. The Alert Box and Goal Bar here are native MODUS canvas widgets.',
+      note: 'Streamlabs Desktop / Streamlabs OBS is not loaded. Its themes, widgets and plugin binaries are not executed. The Alert Box, Goal Bar and Countdown Timer here are native MODUS canvas widgets.',
     },
     ffmpeg: { ready: Boolean(info.ready), tee },
     notes: [
-      'Binary OBS plugins (DLL / SO / dylib) are built for the OBS process and cannot be loaded into a browser page. Detected files are listed for information only and are never executed.',
+      'Binary OBS plugins (DLL / SO / dylib) are built for the OBS process (libobs) and cannot be loaded into this browser + Bun build. OBS Studio is GPL-2.0-or-later; a native libobs host needs a separate desktop build and license review. Detected files are listed for information only and are never executed.',
       'The native MODUS filter pack (video and audio, listed above) runs for real in the browser through Canvas and Web Audio.',
       'Multistreaming uses the FFmpeg tee muxer with a single H.264/AAC encode to up to 6 enabled RTMP targets. The first enabled target is primary; secondary failures do not stop the other targets.',
-      'Streamlabs-style Alert Box and Goal Bar widgets are local overlays. Twitch, YouTube and Streamlabs webhooks, donations and chat are not connected.',
+      'Streamlabs-style Alert Box, Goal Bar and Countdown Timer widgets are local overlays. Twitch, YouTube and Streamlabs webhooks, donations, platform chat, VST3 audio plugins, NDI and a virtual camera output are not connected or implemented in this build.',
     ],
   };
   return cache;

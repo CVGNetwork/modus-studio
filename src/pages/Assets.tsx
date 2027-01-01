@@ -23,7 +23,7 @@ function usageLinks(a: Asset, projectId: string | null): { to: string; label: st
     out.push({ to: `/converter`, label: 'Convert', icon: ConvertIcon });
   }
   if (a.kind === 'video') {
-    out.push({ to: '/editor', label: 'Send to Editor', icon: Film, onClick: () => { try { localStorage.setItem('modus.editor.pending', JSON.stringify({ assetId: a.id, name: a.name, at: Date.now() })); } catch {} } });
+    out.push({ to: '/video-pro', label: 'Video Studio Pro', icon: Film });
     out.push({ to: `/clipper${pid ? `?${q.slice(0, -1)}` : ''}`, label: 'Auto Clipper', icon: Scissors });
     out.push({ to: `/captions?asset=${a.id}${pid ? `&project=${pid}` : ''}`, label: 'Captions', icon: Captions });
     out.push({ to: '/gif', label: 'GIF Studio', icon: ImagePlay });

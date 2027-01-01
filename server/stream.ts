@@ -1,4 +1,4 @@
-// MODUS Streaming Studio — live RTMP engine, WebSocket ingest and recording.
+// MODUS Broadcast Studio — live RTMP engine, WebSocket ingest and recording.
 // The browser composes the scene and mixes the audio, then sends WebM (VP8/Opus) chunks over a
 // WebSocket. The server transcodes that stream with FFmpeg to H.264/AAC and publishes it to an
 // RTMP or RTMPS destination. When recording is enabled, the same WebM chunks are saved to disk
@@ -503,7 +503,7 @@ async function finalizeRecording(s: StreamSession) {
         width: s.width,
         height: s.height,
         fps: s.fps,
-        source: 'Streaming Studio',
+        source: 'MODUS Broadcast Studio',
         recordedAt: new Date(s.startedAt).toISOString(),
         destinationHost: s.live ? s.destinationHost : '',
       },

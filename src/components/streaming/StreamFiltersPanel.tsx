@@ -1,4 +1,4 @@
-// OBS-style per-source and per-audio-strip filter rack for Streaming Studio.
+// OBS-style per-source and per-audio-strip filter rack for MODUS Broadcast Studio.
 // Every filter here is processed for real by streamEngine.ts.
 import { useEffect, useMemo, useState } from 'react';
 import { Filter, Plus, Trash2, AudioLines, Video, Puzzle } from 'lucide-react';
@@ -137,7 +137,7 @@ export default function StreamFiltersPanel({
 
       {filters.length === 0 ? (
         <p className="st-hint">
-          No filters on this target. Add a real filter above. Text, Alert and Goal sources do not take filters in this build.
+          No filters on this target. Add a real filter above. Text, Alert, Goal and Countdown sources do not take filters in this build.
         </p>
       ) : (
         <div className="sfp-list">

@@ -1005,7 +1005,7 @@ export default function CaptionsPage() {
               </div>
             )}
             {burnError && <div className="inline-error"><Info size={14} /><span>{burnError}</span></div>}
-            {media?.kind === 'audio' && <p className="field-hint">Audio assets cannot show burned-in text. Export the cues as SRT or VTT below, or load the audio in the Video Editor to pair captions with visuals.</p>}
+            {media?.kind === 'audio' && <p className="field-hint">Audio assets cannot show burned-in text. Export the cues as SRT or VTT below, or load the audio in Video Studio Pro to pair captions with visuals.</p>}
           </section>
 
           {result && (
@@ -1021,10 +1021,10 @@ export default function CaptionsPage() {
               </div>
               <div className="ae-result-actions">
                 <a className="btn btn-sm btn-primary" href={`/api/assets/${result.id}/download`}><Download size={14} />Download MP4</a>
-                <Link to="/editor" className="btn btn-sm"><ArrowRight size={14} />Open Video Editor</Link>
+                <Link to="/video-pro" className="btn btn-sm"><ArrowRight size={14} />Open Video Studio Pro</Link>
                 <Link to={`/renders`} className="btn btn-sm btn-ghost">Render Center</Link>
               </div>
-              <p className="field-hint">The captioned MP4 is saved as a new asset. Check it in the library, download it, or open the Video Editor to add music, titles or more scenes.</p>
+              <p className="field-hint">The captioned MP4 is saved as a new asset. Check it in the library, download it, or open Video Studio Pro to add music, titles or more scenes.</p>
             </section>
           )}
         </div>

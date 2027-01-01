@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
-  Disc3, Music, Sparkles, Download, Film, ArrowRight, ArrowUp, ArrowDown, Copy, Trash2, Plus, X,
+  Disc3, Music, Sparkles, Download, Film, ArrowUp, ArrowDown, Copy, Trash2, Plus, X,
   Image as ImageIcon, RefreshCw, CheckCircle2, AlertTriangle, Info, Clock, FolderKanban, Layers, Wand2, Lock, LockOpen, Scissors,
 } from 'lucide-react';
 import {
@@ -532,7 +532,6 @@ function planClipEdit(scans: ClipScan[], opts: { analysis: BeatAnalysis | null; 
 export default function MusicVideo() {
   const { canWrite } = useAuth();
   const toast = useToast();
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { activeProjectId, refreshProjects, setActiveProjectId } = useWorkspace();
   const initialProjectRef = useRef(searchParams.get('project') || '');
@@ -1447,12 +1446,6 @@ export default function MusicVideo() {
     }
   }
 
-  function sendToEditor(asset: Asset) {
-    localStorage.setItem('modus.editor.pending', JSON.stringify({ assetId: asset.id, name: asset.name, at: Date.now() }));
-    toast.success('Sent to Video Editor. The master is queued on V1.');
-    navigate(`/editor${projectId ? `?project=${projectId}` : ''}`);
-  }
-
   async function useAsCover(asset: Asset) {
     if (!projectId) return;
     try {
@@ -1477,7 +1470,7 @@ export default function MusicVideo() {
         actions={
           <>
             <Badge tone="green" dot>Web Audio beat sync</Badge>
-            <Link to="/editor" className="btn"><Film size={15} />Video Editor</Link>
+            <Link to="/video-pro" className="btn"><Film size={15} />Open Video Studio Pro</Link>
           </>
         }
       />
@@ -1716,7 +1709,7 @@ export default function MusicVideo() {
                   </div>
                   <div className="row gap-8 wrap">
                     <a className="btn btn-soft" href={`/api/assets/${resultAsset.id}/download`}><Download size={15} />Download</a>
-                    <button type="button" className="btn btn-primary" onClick={() => sendToEditor(resultAsset)} disabled={!canWrite}><Film size={15} />Open in Video Editor<ArrowRight size={14} /></button>
+                    <Link to="/video-pro" className="btn"><Film size={15} />Video Studio Pro</Link>
                     {projectId && <button type="button" className="btn btn-ghost" onClick={() => useAsCover(resultAsset)} title="Use this render as the project cover"><ImageIcon size={15} />Set as cover</button>}
                   </div>
                 </div>

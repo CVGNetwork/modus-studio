@@ -1,4 +1,4 @@
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, ToastProvider, useAuth, WorkspaceProvider } from './lib/store';
 import { Shell } from './components/Shell';
 import { KeepAliveRoutes, type KeepAliveRoute } from './components/KeepAliveRoutes';
@@ -12,10 +12,8 @@ import ProImageStudio from './pages/ProImageStudio';
 import DesignStudio from './pages/DesignStudio';
 import PhotoStudio from './pages/PhotoStudio';
 import VideoStudio from './pages/VideoStudio';
-import VideoEditor from './pages/VideoEditor';
 import VideoStudioPro from './pages/VideoStudioPro';
 import MusicVideo from './pages/MusicVideo';
-import MusicStudio from './pages/MusicStudio';
 import MusicStudioPro from './pages/MusicStudioPro';
 import AudioEditor from './pages/AudioEditor';
 import CaptionsPage from './pages/Captions';
@@ -28,6 +26,8 @@ import RenderCenter from './pages/RenderCenter';
 import Models from './pages/Models';
 import Social from './pages/Social';
 import Streaming from './pages/Streaming';
+import Vtuber from './pages/Vtuber';
+import VtuberOutput from './pages/VtuberOutput';
 import Settings from './pages/Settings';
 import Guides from './pages/Guides';
 import DownloadPage from './pages/Download';
@@ -59,14 +59,19 @@ const ROUTES: KeepAliveRoute[] = [
   { path: '/design', element: <DesignStudio /> },
   { path: '/photo', element: <PhotoStudio /> },
   { path: '/video', element: <VideoStudio /> },
-  { path: '/editor', element: <VideoEditor /> },
+  // Old Video Editor links open Video Studio Pro.
+  { path: '/editor', element: <Navigate to="/video-pro" replace /> },
   { path: '/video-pro', element: <VideoStudioPro /> },
   { path: '/music-videos', element: <MusicVideo /> },
-  { path: '/music', element: <MusicStudio /> },
+  // Old Music Studio links open Music Studio Pro.
+  { path: '/music', element: <Navigate to="/music-pro" replace /> },
   { path: '/music-pro', element: <MusicStudioPro /> },
   { path: '/audio', element: <AudioEditor /> },
   { path: '/captions', element: <CaptionsPage /> },
-  { path: '/streaming', element: <Streaming /> },
+  { path: '/broadcast', element: <Streaming /> },
+  { path: '/vtuber', element: <Vtuber /> },
+  // Old Streaming Studio links open MODUS Broadcast Studio.
+  { path: '/streaming', element: <Navigate to="/broadcast" replace /> },
   { path: '/clipper', element: <Clipper /> },
   { path: '/gif', element: <GifStudio /> },
   { path: '/converter', element: <Converter /> },
@@ -83,7 +88,11 @@ const ROUTES: KeepAliveRoute[] = [
 
 function Root() {
   const { loading } = useAuth();
+  const location = useLocation();
   if (loading) return <Splash />;
+  // The output window is a clean avatar view (and a transparent page for browser sources),
+  // so it sits outside the Shell and the tab keep-alive system.
+  if (location.pathname.replace(/\/+$/, '') === '/vtuber-output') return <VtuberOutput />;
   return (
     <WorkspaceProvider>
       <Shell>

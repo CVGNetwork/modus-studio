@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { db, now, uid, json, parseJson, assetRow, OUTPUT_DIR } from './db';
+import { db, now, uid, json, parseJson, assetRow, OUTPUT_DIR, getSetting } from './db';
 import { createAssetFromPath } from './storage';
 import { generateProceduralImage } from './media';
 import { llmConfigured, chatLLM, getLlmStatus } from './ai';
@@ -91,7 +91,7 @@ const STUDIOS: Record<string, { path: string; label: string }> = {
   design: { path: '/design', label: 'Design Studio' },
   image: { path: '/image', label: 'Image Studio' },
   video: { path: '/video', label: 'Video Generation' },
-  music: { path: '/music', label: 'Music Studio' },
+  music: { path: '/music-pro', label: 'Music Studio Pro' },
   clips: { path: '/clipper', label: 'Auto Clipper' },
   captions: { path: '/captions', label: 'Caption Studio' },
   workflow: { path: '/workflows', label: 'Workflow Builder' },
@@ -116,17 +116,17 @@ export function buildLocalPlan(prompt: string, assetIds: string[]): CorePlan {
   switch (intent) {
     case 'music_video': {
       const mode = /\bamv\b|anime/.test(prompt.toLowerCase()) ? 'amv' : /\bgmv\b|game/.test(prompt.toLowerCase()) ? 'gmv' : /horror|dark/.test(prompt.toLowerCase()) ? 'horror' : /lyric/.test(prompt.toLowerCase()) ? 'lyric' : /visualizer/.test(prompt.toLowerCase()) ? 'visualizer' : 'cinematic';
-      summary = `I mapped this request to a ${mode.toUpperCase()} music-video production in the ${style.style} direction. The look uses ${style.palette}. I will analyze the track structure, build a beat-synced storyboard, render original scene visuals that respect your attached avatar and references, then assemble the cut and hand it to the Video Editor for polish.`;
+      summary = `I mapped this request to a ${mode.toUpperCase()} music-video production in the ${style.style} direction. The look uses ${style.palette}. I will analyze the track structure, build a beat-synced storyboard, render original scene visuals that respect your attached avatar and references, then assemble the cut and hand it to Video Studio Pro for polish.`;
       steps = [
         { id: 'analyze', title: 'Analyze song structure', module: 'Music Video Studio', detail: 'Detect BPM, beats, energy, drops, breakdowns and vocal/lyric zones in the local analyzer.', status: audio ? 'planned' : 'needs_input' },
         { id: 'direction', title: 'Lock art direction', module: 'Creative Core', detail: `Use ${style.style} palette (${style.palette}) and preserve the identity of the attached avatar, logo and reference images.`, status: 'planned' },
         { id: 'storyboard', title: 'Build storyboard + scene stills', module: 'Creative Core + Image engine', detail: 'Create a scene-by-scene storyboard and render original scene stills. Attached references seed the look; nothing is copied from unlicensed footage.', status: 'planned' },
         { id: 'assemble', title: 'Assemble beat-synced edit', module: 'Music Video Studio (FFmpeg)', detail: 'Cut scenes on detected beats and drops, add Ken Burns camera motion, transition at section changes, grade and lay lyrics if requested.', status: 'planned' },
-        { id: 'polish', title: 'Finish in Video Editor', module: 'Video Editor', detail: 'Trim, add titles, keyframes, overlays and audio mix, then export the master.', status: 'planned' },
+        { id: 'polish', title: 'Finish in Video Studio Pro', module: 'Video Studio Pro', detail: 'Trim, add titles, keyframes, overlays and audio mix, then export the master.', status: 'planned' },
         { id: 'export', title: 'Render + export master', module: 'Render Center', detail: 'Queue final renders for 16:9, 9:16 or 1:1 and save every version to the project library.', status: 'planned' },
       ];
       recommended = {
-        tools: ['Music Video Studio', 'Beat detector (Web Audio)', 'Procedural Art Engine', 'FFmpeg assembler', 'Video Editor'],
+        tools: ['Music Video Studio', 'Beat detector (Web Audio)', 'Procedural Art Engine', 'FFmpeg assembler', 'Video Studio Pro'],
         models: [
           { name: 'Local Procedural Engine', note: 'Available now — produces original scene stills with no downloads.' },
           { name: 'FLUX.1 [schnell]', note: 'Optional if ComfyUI is connected. Apache-2.0, ~12 GB VRAM recommended.' },
@@ -169,19 +169,19 @@ export function buildLocalPlan(prompt: string, assetIds: string[]): CorePlan {
       steps = [
         { id: 'plan', title: 'Plan shots + motion', module: 'Creative Core', detail: `Shots: ${style.descriptors.slice(0, 3).join(' → ')}. Camera: slow push-in with a mid-scene dissolve.`, status: 'planned' },
         { id: 'generate', title: 'Render motion scene', module: 'Video Generation (Motion Engine)', detail: `Render ${dur}s at ${aspect} with the selected camera motion.`, status: 'planned' },
-        { id: 'edit', title: 'Send to Video Editor', module: 'Video Editor', detail: 'Extend with titles, audio, overlays and more scenes.', status: 'planned' },
+        { id: 'edit', title: 'Continue in Video Studio Pro', module: 'Video Studio Pro', detail: 'Extend with titles, audio, overlays and more scenes.', status: 'planned' },
       ];
-      recommended = { tools: ['Video Generation (MODUS Motion Engine)', 'Video Editor', 'Render Center'], models: [{ name: 'MODUS Motion Engine', note: 'Available now. Procedural camera motion, not diffusion video.' }, { name: 'Wan 2.1 T2V 1.3B / LTX-Video', note: 'Optional via ComfyUI video workflows. Not installed.' }] };
+      recommended = { tools: ['Video Generation (MODUS Motion Engine)', 'Video Studio Pro', 'Render Center'], models: [{ name: 'MODUS Motion Engine', note: 'Available now. Procedural camera motion, not diffusion video.' }, { name: 'Wan 2.1 T2V 1.3B / LTX-Video', note: 'Optional via ComfyUI video workflows. Not installed.' }] };
       break;
     }
     case 'music': {
-      summary = `I will open the Music Studio for "${title}". The built-in DAW gives you a real 16-step drum machine, synth, bass and sampler that render to WAV locally. For text-to-song with vocals, a local music-generation model is required; none is installed yet, so the built-in algorithmic composer and DAW are the honest local options.`;
+      summary = `I will open Music Studio Pro for "${title}". The shared DAW engine gives you instruments, MIDI, audio editing, a mixer, mastering and WAV or stem export on this computer. For text-to-song with vocals, a local music-generation model or your own provider key in AI Music Studio is required; none is installed yet, so the built-in instruments and Audio Editor are the honest local options.`;
       steps = [
-        { id: 'tempo', title: 'Set tempo, key and arrangement', module: 'Music Studio', detail: 'Choose BPM, scale and song sections (intro, verse, chorus, bridge, outro).', status: 'planned' },
-        { id: 'compose', title: 'Program drums, bass, chords and lead', module: 'Music Studio DAW', detail: 'Use the step sequencer, synth voices, FX and sequencer presets.', status: 'planned' },
-        { id: 'mix', title: 'Mix + render WAV', module: 'Music Studio', detail: 'Balance tracks, add delay/reverb, render with OfflineAudioContext and save to the library.', status: 'planned' },
+        { id: 'tempo', title: 'Set tempo, key and arrangement', module: 'Music Studio Pro', detail: 'Choose tempo, key and song sections (intro, verse, chorus, bridge, outro).', status: 'planned' },
+        { id: 'compose', title: 'Program drums, bass, chords and lead', module: 'Music Studio Pro', detail: 'Use the instrument presets, Piano Roll, audio editor and workspaces.', status: 'planned' },
+        { id: 'mix', title: 'Mix + render WAV', module: 'Music Studio Pro', detail: 'Balance tracks in the mixer, add effects, master and export WAV or stems to the library.', status: 'planned' },
       ];
-      recommended = { tools: ['Music Studio DAW', 'Web Audio synthesizers', 'SFX generator'], models: [{ name: 'ACE-Step (Apache-2.0)', note: 'Optional lyrics-to-song model. Needs Python + GPU and is not installed.' }, { name: 'MusicGen Small', note: 'CC-BY-NC-4.0 weights: non-commercial only. Not installed.' }] };
+      recommended = { tools: ['Music Studio Pro', 'Audio Editor', 'SFX generator'], models: [{ name: 'ACE-Step (Apache-2.0)', note: 'Optional lyrics-to-song model. Needs Python + GPU and is not installed.' }, { name: 'MusicGen Small', note: 'CC-BY-NC-4.0 weights: non-commercial only. Not installed.' }] };
       break;
     }
     case 'clips': {
@@ -280,9 +280,10 @@ export async function planCreativeRequest(prompt: string, assetIds: string[], hi
   try {
     const status = await getLlmStatus();
     if (!status.reachable) return local;
-    const system = `You are MODUS Creative Core for CVG Network Studios, a private local-first creative production platform.
+    const studioLabel = getSetting('studio_name', '').trim() || 'your studio';
+    const system = `You are MODUS Creative Core for ${studioLabel}, a private local-first creative production platform.
 Reply ONLY with a JSON object. Never claim that media was already generated, uploaded, published or downloaded. Never invent connected accounts or installed models.
-Studios: image (/image, procedural engine now; ComfyUI optional), design (/design), video (/video, procedural Motion Engine now; diffusion video not installed), music-videos (/music-videos, upload song, beat sync, procedural stills), music (/music, built-in DAW; AI music models not installed), clips (/clipper, signal-based highlights), captions (/captions, Whisper endpoint optional), workflows (/workflows).
+Studios: image (/image, procedural engine now; ComfyUI optional), design (/design), video (/video, procedural Motion Engine now; diffusion video not installed), music-videos (/music-videos, upload song, beat sync, procedural stills), music (/music-pro, Music Studio Pro DAW; AI music models not installed), clips (/clipper, signal-based highlights), captions (/captions, Whisper endpoint optional), workflows (/workflows).
 Allowed intents: general, music_video, design, image, video, music, clips, captions, workflow.
 Return shape: {"intent":"...","title":"short production title","summary":"2-4 sentence plan using the user's actual attachments if any","steps":[{"title":"...","detail":"..."}],"recommended":{"tools":["..."]},"notes":["..."]}.
 You may improve step wording, but do not promise features marked optional/not installed. Respect that the local engine is procedural art, not a diffusion model.`;
@@ -401,7 +402,7 @@ export async function executeCorePlan(messageId: string, userId: string): Promis
       redirect = `/captions?project=${projectId}${video ? `&asset=${video.id}` : ''}`;
     } else if (plan.intent === 'music') {
       projectMeta.studioState = { prompt: row.content, style: styleInfo.style };
-      redirect = `/music?project=${projectId}`;
+      redirect = '/music-pro';
     } else if (plan.intent === 'workflow') {
       redirect = `/workflows?project=${projectId}`;
     }

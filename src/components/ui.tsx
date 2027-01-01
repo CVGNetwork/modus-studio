@@ -26,8 +26,8 @@ export function Badge({ children, tone = 'neutral', dot = false }: { children: R
 // Studio pages get a direct MODUS Hub button in the page header, so every studio
 // has a clear way back to the Dashboard even when the top bar is narrow or hidden.
 const STUDIO_HUB_PATHS = new Set([
-  '/core', '/image', '/image-pro', '/design', '/photo', '/video', '/video-pro', '/editor',
-  '/music-videos', '/music', '/music-pro', '/audio', '/captions', '/streaming', '/clipper', '/gif', '/converter',
+  '/core', '/image', '/image-pro', '/design', '/photo', '/video', '/video-pro',
+  '/music-videos', '/music-pro', '/audio', '/captions', '/broadcast', '/streaming', '/vtuber', '/clipper', '/gif', '/converter',
   '/animation', '/workflows',
 ]);
 

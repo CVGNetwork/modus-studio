@@ -1,4 +1,4 @@
-// MODUS Streaming Studio — OBS-style video and audio source filters.
+// MODUS Broadcast Studio — OBS-style video and audio source filters.
 // Every filter in this list is processed for real by streamEngine.ts.
 // Binary OBS plugins are not loaded; see the Plugin Capabilities dock.
 

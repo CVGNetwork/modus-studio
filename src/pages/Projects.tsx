@@ -28,7 +28,7 @@ function studioLink(p: { id: string; type: string }): { to: string; label: strin
     design: { to: `/design?project=${p.id}`, label: 'Open Design Studio' },
     image: { to: `/image?project=${p.id}`, label: 'Open Image Studio' },
     video: { to: `/video?project=${p.id}`, label: 'Open Video Generation' },
-    music: { to: `/music?project=${p.id}`, label: 'Open Music Studio' },
+    music: { to: '/music-pro', label: 'Open Music Studio Pro' },
     clips: { to: `/clipper?project=${p.id}`, label: 'Open Auto Clipper' },
     captions: { to: `/captions?project=${p.id}`, label: 'Open Caption Studio' },
     workflow: { to: `/workflows?project=${p.id}`, label: 'Open Workflow Builder' },

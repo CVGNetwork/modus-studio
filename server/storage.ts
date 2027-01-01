@@ -9,7 +9,7 @@ export const MIME_MAP: Record<string, string> = {
   gif: 'image/gif', svg: 'image/svg+xml',
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mkv: 'video/x-matroska', avi: 'video/x-msvideo', m4v: 'video/mp4',
   mp3: 'audio/mpeg', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', opus: 'audio/opus',
-  srt: 'text/plain', vtt: 'text/vtt', ass: 'text/plain', json: 'application/json', txt: 'text/plain', blend: 'application/octet-stream', glb: 'model/gltf-binary', gltf: 'model/gltf+json', obj: 'model/obj', zip: 'application/zip',
+  srt: 'text/plain', vtt: 'text/vtt', ass: 'text/plain', json: 'application/json', txt: 'text/plain', blend: 'application/octet-stream', glb: 'model/gltf-binary', gltf: 'model/gltf+json', obj: 'model/obj', vrm: 'model/gltf-binary', vrma: 'application/octet-stream', zip: 'application/zip',
   woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf',
 };
 
