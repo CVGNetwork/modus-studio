@@ -11,6 +11,7 @@ import {
   Mic, MicOff, Brush, PenTool, Workflow, Music2, Webcam, AppWindow, Cable, Power, Sliders, Circle,
 } from 'lucide-react';
 import VtuberOutput from './VtuberOutput';
+import { isPopoutWindow, openToolWindow } from '../lib/windows';
 import { PageHeader, Badge, Toggle, InfoNote, Spinner, cx } from '../components/ui';
 import { VtSection, VtField, VtSelect, VtRange, VtColor, VtText, PosePreviewCanvas, TrackingGraph } from '../components/vtuber/controls';
 import { VtuberStage, type DrawingInput, type LipSyncValues, type StageStats, type VtuberStageHandle } from '../components/vtuber/VtuberStage';
@@ -368,6 +369,12 @@ const EMPTY_FRAME: TrackingFrame = emptyFrame();
 export default function VtuberPage() {
   const toast = useToast();
   const toastRef = useRef(toast); toastRef.current = toast;
+  const inAppWindow = typeof window !== 'undefined' && isPopoutWindow(window.location.search, window.name);
+  const popOutStudio = () => {
+    const win = openToolWindow('/vtuber');
+    if (win) toast.success('VTuber Studio opened in its own window. It keeps running while you use other MODUS windows.');
+    else toast.error('The browser blocked the new window. Allow pop-ups for this site and try again.');
+  };
   const { activeProjectId } = useWorkspace();
   const activeProjectIdRef = useRef(activeProjectId); activeProjectIdRef.current = activeProjectId;
 
@@ -4965,6 +4972,9 @@ export default function VtuberPage() {
               <button type="button" className="btn btn-danger" onClick={() => stopCameraRef.current()}><Square size={14} />{camState === 'starting' ? 'Cancel start' : 'Stop camera'}</button>
             ) : (
               <button type="button" className="btn btn-primary" onClick={() => { void startCameraRef.current(); }}><Video size={14} />Start camera</button>
+            )}
+            {!inAppWindow && (
+              <button type="button" className="btn" onClick={popOutStudio} title="Open VTuber Studio in its own independent window"><ExternalLink size={14} />Pop out</button>
             )}
             <button type="button" className="btn" onClick={openOutputWindow}><ExternalLink size={14} />Output window</button>
           </>

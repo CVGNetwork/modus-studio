@@ -10,6 +10,7 @@ import { Badge, AssetThumb, InfoNote, EmptyState, Spinner, Modal, cx } from '../
 import { api, formatBytes, timeAgo, statusLabel, projectTypeLabel, kindLabel } from '../lib/api';
 import { useAuth, useToast, useWorkspace } from '../lib/store';
 import { NAV, readLastStudioRoute, navByPath } from '../lib/navData';
+import { openToolWindow } from '../lib/windows';
 import RatingModal from '../components/RatingModal';
 import BugReportModal from '../components/BugReportModal';
 import { APP_VERSION, CHANGELOG, CHANGE_KINDS, CHANGE_KIND_LABEL } from '../lib/changelog';
@@ -80,6 +81,11 @@ export default function Dashboard() {
   const { activeProjectId, activeProject, setActiveProjectId, projects: workspaceProjects, refreshProjects } = useWorkspace();
   const toast = useToast();
   const navigate = useNavigate();
+  const popOutStudio = (path: string, label: string) => {
+    const win = openToolWindow(path);
+    if (win) toast.success(`${label} opened in its own window. It keeps running when you change pages here.`);
+    else toast.error('The browser blocked the new window. Allow pop-ups for this site and try again.');
+  };
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -384,9 +390,14 @@ export default function Dashboard() {
                   {recent && <span className="studio-card-recent" title={recent.name}><FolderKanban size={11} />{recent.name} · {timeAgo(recent.updated_at)}</span>}
                   {!recent && <span className="studio-card-recent muted">No recent project</span>}
                 </div>
-                <Link to={studio.path} className="studio-card-launch" aria-label={`Launch ${studio.name}`}>
-                  <Play size={13} fill="currentColor" /><span>Launch studio</span><ArrowRight size={13} />
-                </Link>
+                <div className="studio-card-actions">
+                  <Link to={studio.path} className="studio-card-launch" aria-label={`Launch ${studio.name}`}>
+                    <Play size={13} fill="currentColor" /><span>Launch studio</span><ArrowRight size={13} />
+                  </Link>
+                  <button type="button" className="studio-card-pop" onClick={() => popOutStudio(studio.path, studio.name)} title={`Open ${studio.name} in its own independent window`} aria-label={`Pop out ${studio.name} in a new window`}>
+                    <ExternalLink size={13} />
+                  </button>
+                </div>
               </article>
             );
           })}

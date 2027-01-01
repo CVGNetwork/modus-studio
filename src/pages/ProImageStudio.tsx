@@ -4,6 +4,7 @@ import {
   X, FolderOpen, Save, Download, Send, HelpCircle, Maximize2, Minimize2, ChevronDown, Loader2, Check, AlertTriangle, Info,
   Images, Upload, ExternalLink, ArrowLeft,
 } from 'lucide-react';
+import { isPopoutWindow, openToolWindow } from '../lib/windows';
 import CanvasStage, { type CursorInfo, type Rect, type SliceRegion } from '../components/proimage/CanvasStage';
 import { PanelContent, type PanelUI } from '../components/proimage/Panels';
 import { PanelEmpty } from '../components/proimage/PanelsCore';
@@ -103,6 +104,7 @@ export default function ProImageStudio() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const openAsLayersRef = useRef(false);
   const pressTimerRef = useRef<number | null>(null);
+  const inAppWindow = typeof window !== 'undefined' && isPopoutWindow(window.location.search, window.name);
 
   // ---------- Preferences ----------
   const [prefs, setPrefs] = useState<ProPrefs>(() => loadJSON(LS.prefs, DEFAULT_PREFS));
@@ -2539,6 +2541,9 @@ export default function ProImageStudio() {
           <button type="button" className="pro-head-btn" disabled={!doc} onClick={() => { void saveModus(); }} title="Save native .modus project (Ctrl+S)"><Save size={14} /><span>Save</span></button>
           <button type="button" className="pro-head-btn" disabled={!doc} onClick={() => setExportOpen(true)} title="Export as PNG/JPG/WEBP/GIF/TIFF/BMP/SVG/PDF/PSD or save a copy to MODUS"><Download size={14} /><span>Export</span></button>
           <button type="button" className="pro-head-btn" disabled={!doc} onClick={() => setSendOpen(true)} title="Send the flattened composite to another MODUS studio"><Send size={14} /><span>Send To</span></button>
+          {!inAppWindow && (
+            <button type="button" className="pro-head-btn pro-popout-btn" onClick={() => openToolWindow('/image-pro')} title="Open Image Studio Pro in its own independent window" aria-label="Pop out Image Studio Pro in a new window"><ExternalLink size={14} /><span className="pro-popout-label">Pop out</span></button>
+          )}
           <button type="button" className="pro-head-btn icon" onClick={() => setHelpDlg('help')} title="Help" aria-label="Help"><HelpCircle size={15} /></button>
           <button type="button" className="pro-head-btn icon" onClick={() => { void toggleFullscreen(); }} title={isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen editing (F)'} aria-label="Toggle fullscreen">{isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
           <button type="button" className="pro-head-btn pro-hub-btn" onClick={(e) => { e.currentTarget.blur(); navigate('/'); }} title="Back to MODUS main hub" aria-label="Back to MODUS main hub"><ArrowLeft size={14} /><span>MODUS Hub</span></button>

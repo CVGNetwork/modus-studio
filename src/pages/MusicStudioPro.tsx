@@ -4,12 +4,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Music, Play, Square, Circle, Undo2, Redo2, Save, Sparkles, KeyboardMusic, Cpu, Library, SlidersHorizontal,
-  AudioLines, CircleDot, FolderOpen, X, Repeat, Timer, Volume2, Plus, Scissors,
+  AudioLines, CircleDot, FolderOpen, X, Repeat, Timer, Volume2, Plus, Scissors, ExternalLink,
 } from 'lucide-react';
 import { PageHeader, Badge, cx } from '../components/ui';
 import { api as apiFetch, uploadAsset } from '../lib/api';
 import { useToast } from '../lib/store';
 import { reportNowPlaying, stopNowPlaying } from '../lib/nowPlaying';
+import { isPopoutWindow, openToolWindow } from '../lib/windows';
 import {
   MPProject, MPTrack, MPClip, MPNote, MP_COLORS, createStarterProject, normalizeProject, mpUid, makeTrack,
   beatsPerBar, automationValueAt, projectEndBeat, snapBeat, beatsToSeconds,
@@ -116,6 +117,12 @@ export default function MusicStudioPro() {
   const pushToast = useCallback((msg: string, kind: 'success' | 'error' | 'info' = 'info') => {
     toastCtx.push(msg, kind);
   }, [toastCtx]);
+  const inAppWindow = typeof window !== 'undefined' && isPopoutWindow(window.location.search, window.name);
+  const popOutStudio = () => {
+    const win = openToolWindow('/music-pro');
+    if (win) pushToast('Music Studio Pro opened in its own window. It keeps running while you use other MODUS windows.', 'success');
+    else pushToast('The browser blocked the new window. Allow pop-ups for this site and try again.', 'error');
+  };
 
   const [project, setProject] = useState<MPProject>(loadInitialProject);
   const projectRef = useRef(project);
@@ -785,7 +792,12 @@ export default function MusicStudioPro() {
         title="Music Studio Pro"
         icon={<Music size={20} />}
         subtitle="One shared engine, one project and fifteen studio environments: twelve DAW-style workspaces plus Maschine / MPC pads, Vocal & Pitch and Restoration. Build with instruments and MIDI, chop samples, tune vocals, repair audio, edit waveforms, mix, master and export — with a provider-backed AI Music Studio. All audio runs locally in your browser through Web Audio."
-        actions={<Badge tone="green" dot>SHARED WEB AUDIO ENGINE</Badge>}
+        actions={<>
+          {!inAppWindow && (
+            <button type="button" className="btn btn-sm" onClick={popOutStudio} title="Open Music Studio Pro in its own independent window"><ExternalLink size={13} />Pop out</button>
+          )}
+          <Badge tone="green" dot>SHARED WEB AUDIO ENGINE</Badge>
+        </>}
       />
 
       <div className="mp-shell">

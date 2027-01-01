@@ -2,7 +2,7 @@
 // The server (/api/system, /api/settings) and the client (sidebar, Settings,
 // What's New page) all read the version from here.
 
-export const APP_VERSION = '1.31.0';
+export const APP_VERSION = '1.32.0';
 export const APP_VERSION_SHORT = APP_VERSION.split('.').slice(0, 2).join('.');
 export const APP_RELEASED = '2027-01-01';
 
@@ -27,6 +27,20 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 };
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.32.0',
+    date: '2027-01-01',
+    title: 'Independent App Windows: Pop Out Every Module and Run Multiple Studios at Once',
+    summary:
+      'Every MODUS module can now open and run in its own independent window. Pop out Streaming Studio, return to the main window, open another module and pop out Video Studio Pro: each window keeps running separately, with its own window bar, tool selector, Full app and Close controls. Pop-out buttons are now inside every native studio header (Streaming Studio in OBS and Streamlabs modes, Video Studio Pro, Image Studio Pro, Music Studio Pro and VTuber Studio), on every Featured Studio card on the Dashboard, on every module in the More panel, on the command palette with Ctrl+Enter, in the workspace frame and in the global toolbar. Native fixed-layout studios sit below the 50 px window bar so their own controls stay visible; Music Studio Pro, VTuber Studio and page-based modules keep the universal media bar and, for page-based modules, the workspace frame with tools, inspector and task panel. Asking for the same module again focuses its open window instead of reloading it. Each window uses its own page instance, so navigating the main window, opening other modules or closing the main window does not close the other app windows. Limits: these are browser pop-up windows, not separate operating-system processes; each shares the local MODUS server, database and browser storage; pop-up blockers must allow this site; placement on other monitors depends on the browser and operating system.',
+    items: [
+      { kind: 'new', text: 'Independent app windows for every module: open any studio, tool, project page or admin page in its own window. Each window has its own MODUS window bar with an APP WINDOW tag, a tool selector, Full app and Close. Windows stay open and keep their work when the main window changes page or when other modules are popped out.' },
+      { kind: 'new', text: 'Pop-out buttons in all native studio headers: Streaming Studio (OBS Studio Mode and Streamlabs Mode), Video Studio Pro, Image Studio Pro, Music Studio Pro and VTuber Studio. Buttons hide inside their own pop-out window to avoid reloading it.' },
+      { kind: 'new', text: 'Open in new window from more places: every Featured Studio card on the Dashboard, every module in the More panel, the command palette (Ctrl+Enter), the universal workspace frame (Open window) and the global toolbar. Opening the same module again focuses its existing window instead of reloading it.' },
+      { kind: 'updated', text: 'Native full-window studios (Streaming Studio, Video Studio Pro, Image Studio Pro) sit below the window bar in pop-out windows, so the bar and Close button stay visible. Music Studio Pro, VTuber Studio and page-based modules keep the universal media bar; page-based modules also keep the workspace frame with tools rail, inspector and task panel inside their pop-out window.' },
+      { kind: 'updated', text: 'Pop-out windows preserve project and asset query links, ask for a resizable window and keep a stable per-module window name. README and release notes updated for v1.32.0.' },
+    ],
+  },
   {
     version: '1.31.0',
     date: '2027-01-01',

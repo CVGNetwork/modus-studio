@@ -35,6 +35,9 @@ type ToolbarPanel = 'notifications' | 'tasks' | 'integrations' | 'plugins' | 'ac
 
 const MODUS_MEANING = 'Modular Operations Design Utility System';
 const MODUS_BRAND_TIP = `MODUS — ${MODUS_MEANING}`;
+// Native studios with a fixed full-window app root. In a pop-out window they
+// sit below the 50 px window bar so their own chrome stays reachable.
+const FIXED_APP_WINDOW_PATHS = new Set(['/image-pro', '/video-pro', '/broadcast']);
 const DISMISSED_KEY = 'modus.notifications.dismissed.v1';
 const COLLAPSED_KEY = 'modus.nav.collapsed.v1';
 
@@ -324,9 +327,20 @@ export function Shell({ children }: { children: ReactNode }) {
     setAppearanceOpen(false);
   }
 
+  function popOutModule(path: string, label: string) {
+    const win = openToolWindow(path);
+    if (win) {
+      toast.success(`${label} opened in its own window. It keeps running when you change pages here.`);
+      setMegaOpen(null);
+    } else {
+      toast.error('The browser blocked the new window. Allow pop-ups for this site and try again.');
+    }
+  }
+
   function popCurrentOut() {
-    const w = openToolWindow(activePath);
-    if (w) toast.success('Opened this studio in a new window.');
+    const label = current?.label || 'Dashboard';
+    const win = openToolWindow(activePath);
+    if (win) toast.success(`${label} opened in its own window. It keeps running when you change pages here.`);
     else toast.error('The browser blocked the new window. Allow pop-ups for this site and try again.');
   }
 
@@ -345,9 +359,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
   if (popout) {
     const PopIcon = current?.icon || LayoutDashboard;
+    const fixedAppChrome = FIXED_APP_WINDOW_PATHS.has(activePath);
     const pickOptions = [...NAV.map((sec) => ({ label: sec.label, items: sec.items })), { label: 'Studio', items: [WHATS_NEW_ITEM] }];
     return (
-      <div className="popout-shell">
+      <div className={cx('popout-shell', 'app-window', fixedAppChrome && 'has-native-fixed')}>
         <header className="popout-bar">
           <NavLink to={popoutUrl(activePath)} className="popout-brand" title={MODUS_BRAND_TIP}>
             <BrandMark size={30} />
@@ -365,14 +380,17 @@ export function Shell({ children }: { children: ReactNode }) {
             </select>
           </div>
           <div className="popout-actions">
+            <span className="popout-window-tag" title="This module runs as an independent window. Other MODUS windows stay open when you change pages in the main window.">APP WINDOW</span>
             <Link className="btn btn-sm" to={activePath} onClick={() => { window.name = ''; }} title="Open the full MODUS interface in this window">
               <Maximize2 size={13} /><span>Full app</span>
             </Link>
             <button type="button" className="btn btn-sm btn-icon" onClick={() => window.close()} aria-label="Close window" title="Close this window"><X size={15} /></button>
           </div>
         </header>
-        <NowPlayingBar />
-        <main className="content popout-content">{children}</main>
+        {!fixedAppChrome && <NowPlayingBar />}
+        <main className={cx('content', 'popout-content', framedPath && 'has-workspace-frame', fixedAppChrome && 'is-native-fixed')}>
+          {framedPath ? <WorkspaceFrame moduleId={framedPath}>{children}</WorkspaceFrame> : children}
+        </main>
       </div>
     );
   }
@@ -557,7 +575,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   aria-expanded={appearanceOpen}
                   title="Appearance, layout and windows"
                 ><Palette size={15} /></button>
-                <button type="button" className="topdeck-icon-btn" onClick={popCurrentOut} aria-label="Pop out this studio" title="Open this studio in a new window">
+                <button type="button" className="topdeck-icon-btn" onClick={popCurrentOut} aria-label={`Pop out ${current?.label || 'Dashboard'} in its own window`} title={`Open ${current?.label || 'Dashboard'} in its own independent window`}>
                   <ExternalLink size={14} />
                 </button>
                 <NavLink to="/whats-new" className={({ isActive }) => cx('topbar-tab', isActive && 'active')} title="Current version and full update log">
@@ -655,6 +673,9 @@ export function Shell({ children }: { children: ReactNode }) {
                               {visitedSet.has(item.path) && item.path !== activePath && <span className="nav-live-dot" title="Kept running in the background" />}
                             </NavLink>
                             <div className="mega-card-actions">
+                              <button type="button" className="mega-mini-btn mega-pop-btn" onClick={(e) => { e.preventDefault(); e.stopPropagation(); popOutModule(item.path, item.label); }} title={`Open ${item.label} in its own window`} aria-label={`Open ${item.label} in a new window`}>
+                                <ExternalLink size={11} />
+                              </button>
                               <button type="button" className={cx('mega-mini-btn', isFav && 'is-on')} onClick={() => navPrefs.toggleFavorite(item.path)} title={isFav ? `Remove ${item.label} from favorites` : `Add ${item.label} to favorites`} aria-label={isFav ? `Remove ${item.label} from favorites` : `Add ${item.label} to favorites`} aria-pressed={isFav}>
                                 <Star size={11} fill={isFav ? 'currentColor' : 'none'} />
                               </button>
@@ -875,6 +896,14 @@ export function Shell({ children }: { children: ReactNode }) {
                   onKeyDown={(e) => {
                     if (e.key === 'ArrowDown') { e.preventDefault(); setPaletteIndex((i) => Math.min(results.length - 1, i + 1)); }
                     if (e.key === 'ArrowUp') { e.preventDefault(); setPaletteIndex((i) => Math.max(0, i - 1)); }
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && results[paletteIndex]?.kind === 'route') {
+                      e.preventDefault();
+                      const hit = results[paletteIndex];
+                      popOutModule(hit.path, hit.label);
+                      setPaletteOpen(false);
+                      setPaletteQuery('');
+                      return;
+                    }
                     if (e.key === 'Enter' && results[paletteIndex]) { e.preventDefault(); go(results[paletteIndex]); }
                   }}
                 />
@@ -893,7 +922,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   );
                 })}
               </div>
-              <div className="palette-foot"><span><CircleDot size={11} /> {totalTools} tools · {favoriteItems.length} favorite{favoriteItems.length === 1 ? '' : 's'}</span><span>↑↓ move · Enter open · Ctrl K</span></div>
+              <div className="palette-foot"><span><CircleDot size={11} /> {totalTools} tools · {favoriteItems.length} favorite{favoriteItems.length === 1 ? '' : 's'}</span><span>↑↓ move · Enter open · Ctrl+Enter new window</span></div>
             </div>
           </div>
         )}

@@ -11,6 +11,7 @@ import {
 import { PageHeader, Badge, Modal, AssetPicker, Toggle, InfoNote, Spinner, cx } from '../components/ui';
 import { api, formatBytes } from '../lib/api';
 import { useAuth, useWorkspace, useToast } from '../lib/store';
+import { isPopoutWindow, openToolWindow } from '../lib/windows';
 import type { Asset } from '../lib/types';
 import { StreamEngine } from '../lib/streamEngine';
 import {
@@ -223,6 +224,12 @@ export default function StreamingPage() {
   const toast = useToast();
   const toastRef = useRef(toast);
   toastRef.current = toast;
+  const inAppWindow = typeof window !== 'undefined' && isPopoutWindow(window.location.search, window.name);
+  const popOutStudio = () => {
+    const win = openToolWindow('/broadcast');
+    if (win) toast.success('Streaming Studio opened in its own window. It keeps running while you use other MODUS windows.');
+    else toast.error('The browser blocked the new window. Allow pop-ups for this site and try again.');
+  };
 
   const [config, setConfig] = useState<StreamingConfig>(() => loadStreamingConfig());
   const configRef = useRef(config);
@@ -2333,6 +2340,9 @@ export default function StreamingPage() {
           {modeSelector(true)}
           <button type="button" className={cx('st-obs-toggle', layoutOpen && 'on')} onClick={() => setLayoutOpen((v) => !v)} title="Panel layout: pick, move and rearrange panels (hotkey L)" aria-pressed={layoutOpen} data-testid="open-layout"><LayoutGrid size={12} />Layout</button>
           <button type="button" className={cx('st-obs-toggle', appFullscreen && 'on')} onClick={() => void toggleAppFullscreen()} title={appFullscreen ? 'Leave full screen application (hotkey F)' : 'Full screen application (hotkey F)'} aria-pressed={appFullscreen} data-testid="app-fullscreen">{appFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}{appFullscreen ? 'Exit full screen' : 'Full screen'}</button>
+          {!inAppWindow && (
+            <button type="button" className="st-obs-toggle" onClick={popOutStudio} title="Open Streaming Studio in its own independent window" data-testid="popout-broadcast"><ExternalLink size={12} />Pop out</button>
+          )}
           <button type="button" className="st-obs-toggle" onClick={() => { setSettingsTab('interface'); setSettingsOpen(true); }} title="Settings: interface mode, workspace layouts and shortcut"><SettingsIcon size={12} />Settings</button>
           <button type="button" className={cx('st-obs-toggle', studioMode && 'on')} onClick={toggleStudioMode} title="Studio Mode: preview the next scene, then take it to Program (hotkey O)" aria-pressed={studioMode}><Columns2 size={13} />Studio Mode</button>
           <button type="button" className={cx('st-obs-toggle', multiviewOpen && 'on')} onClick={toggleMultiview} title="Multiview grid of every scene (hotkey V)" aria-pressed={multiviewOpen}><LayoutGrid size={13} />Multiview</button>
@@ -2397,6 +2407,9 @@ export default function StreamingPage() {
         <div className="sl-topbar-right">
           {modeLayout.rightCollapsed && (
             <button type="button" className="sl-top-btn" onClick={() => updateLayout((l) => ({ ...l, rightCollapsed: false }))} title="Show creator sidebar" aria-label="Show creator sidebar"><PanelLeftOpen size={16} /></button>
+          )}
+          {!inAppWindow && (
+            <button type="button" className="sl-top-btn" onClick={popOutStudio} title="Open Streaming Studio in its own independent window" aria-label="Pop out Streaming Studio in a new window" data-testid="popout-broadcast-sl"><ExternalLink size={16} /></button>
           )}
           <button type="button" className={cx('sl-top-btn', layoutOpen && 'active')} onClick={() => setLayoutOpen((v) => !v)} title="Panel layout: pick and rearrange panels (L)" aria-label="Panel layout" data-testid="open-layout-sl"><LayoutGrid size={16} /></button>
           <button type="button" className={cx('sl-top-btn', appFullscreen && 'active')} onClick={() => void toggleAppFullscreen()} title={appFullscreen ? 'Exit full screen (F)' : 'Full screen (F)'} aria-label="Full screen" data-testid="app-fullscreen-sl">{appFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}</button>

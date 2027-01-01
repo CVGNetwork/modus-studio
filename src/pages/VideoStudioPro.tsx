@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Clapperboard, Download, Film, FolderOpen, Keyboard, Layers, Link2, Maximize2, Mic2, Minimize2, Package, Redo2, Save, Sliders, Sparkles, Undo2, Upload, X, ArrowLeft,
+  Clapperboard, Download, Film, FolderOpen, Keyboard, Layers, Link2, Maximize2, Mic2, Minimize2, Package, Redo2, Save, Sliders, Sparkles, Undo2, Upload, X, ArrowLeft, ExternalLink,
 } from 'lucide-react';
 import { api, uploadAsset } from '../lib/api';
 import { useToast } from '../lib/store';
+import { isPopoutWindow, openToolWindow } from '../lib/windows';
 import { EFFECTS, SHORTCUTS, WORKSPACES } from '../lib/videoPro/catalog';
 import {
   addMarker, addMedia, addShapeClip, addTitleClip, addTrack, createPrecomp, deleteClips, duplicateClip, exportProjectJson, fmtTc, groupClips, linkClips, listLocalProjects, loadDraft, loadLocalProject, mediaFromAsset, newProject, normalizeProject, projectDuration, removeKeyframe, saveDraft, saveLocalProject, splitClip, uid, ungroupClips,
@@ -155,6 +156,7 @@ export default function VideoStudioPro() {
     };
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   }, [apply, deleteSelected, duplicateSelected, goEncode, modal, previewSource, redo, saveProject, selectedIds, setPlayhead, splitAtPlayhead, toggleFullscreen, togglePlay, undo, inPoint, outPoint, addMarkerAction, addTitleAction]);
+  const inAppWindow = typeof window !== 'undefined' && isPopoutWindow(window.location.search, window.name);
   const wsList = WORKSPACE_PANELS[workspace] || [];
   const menus: MenuGroup[] = [
     { id: 'file', label: 'File', items: [
@@ -270,6 +272,9 @@ export default function VideoStudioPro() {
               <button type="button" className="vp-btn-accent" onClick={() => goEncode()} title="Open the Media Encoder workspace (Ctrl+E)"><Film size={13} /> Export</button>
               <button type="button" className="vp-icon-btn" title="Plugin Manager" aria-label="Plugin Manager" onClick={openPluginManager}><Package size={14} /></button>
               <button type="button" className="vp-icon-btn" title="Keyboard shortcuts" aria-label="Keyboard shortcuts" onClick={() => setModal('shortcuts')}><Keyboard size={14} /></button>
+              {!inAppWindow && (
+                <button type="button" className="vp-icon-btn" title="Open Video Studio Pro in its own independent window" aria-label="Pop out Video Studio Pro in a new window" onClick={() => openToolWindow('/video-pro')}><ExternalLink size={14} /></button>
+              )}
               <button type="button" className="vp-icon-btn" title="Fullscreen (F)" aria-label="Toggle fullscreen" onClick={toggleFullscreen}>{fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
               <a className="vp-hub-btn" title="Back to MODUS main hub" aria-label="Back to MODUS main hub" href="/"><ArrowLeft size={13} /><span>MODUS Hub</span></a>
             </div>

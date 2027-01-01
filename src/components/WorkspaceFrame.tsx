@@ -7,7 +7,7 @@ import {
 import { useToast, useWorkspace } from '../lib/store';
 import { useShellData } from '../lib/shellData';
 import { api, formatBytes, timeAgo, projectTypeLabel, statusLabel } from '../lib/api';
-import { openToolWindow } from '../lib/windows';
+import { isPopoutWindow, openToolWindow } from '../lib/windows';
 import {
   FRAME_PANEL_IDS, FRAME_PANEL_LABEL, WORKSPACE_PRESETS, cloneFrameLayout, defaultLayout, deleteNamedLayout,
   exportLayoutBundle, importLayoutBundle, listNamedLayouts, loadModuleLayout, normalizeLayout, saveModuleLayout,
@@ -49,6 +49,7 @@ function FramedWorkspace({ moduleId, profile, children }: { moduleId: string; pr
   const [floatDrag, setFloatDrag] = useState<{ id: FramePanelId; startX: number; startY: number; x: number; y: number } | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const inAppWindow = typeof window !== 'undefined' && isPopoutWindow(window.location.search, window.name);
 
   useEffect(() => {
     const initial = loadModuleLayout(moduleId);
@@ -152,7 +153,7 @@ function FramedWorkspace({ moduleId, profile, children }: { moduleId: string; pr
 
   function openWindow() {
     const win = openToolWindow(moduleId);
-    if (win) toast.success(`${profile.label} opened in a new window. Move it to another display if needed.`);
+    if (win) toast.success(`${profile.label} opened in its own window. It keeps running while you use other MODUS windows.`);
     else toast.error('The browser blocked the new window. Allow pop-ups for this site and try again.');
   }
 
@@ -405,9 +406,11 @@ function FramedWorkspace({ moduleId, profile, children }: { moduleId: string; pr
             )}
           </div>
 
-          <button type="button" className="wsf-tool-btn wsf-open-win" onClick={openWindow} title="Open this module in a new window — move it to a second monitor">
-            <ExternalLink size={13} /><span>Open window</span>
-          </button>
+          {!inAppWindow && (
+            <button type="button" className="wsf-tool-btn wsf-open-win" onClick={openWindow} title="Open this module in its own independent window — move it to a second monitor">
+              <ExternalLink size={13} /><span>Open window</span>
+            </button>
+          )}
         </div>
       </div>
 
