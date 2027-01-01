@@ -2,7 +2,7 @@
 // The server (/api/system, /api/settings) and the client (sidebar, Settings,
 // What's New page) all read the version from here.
 
-export const APP_VERSION = '1.22.0';
+export const APP_VERSION = '1.22.1';
 export const APP_VERSION_SHORT = APP_VERSION.split('.').slice(0, 2).join('.');
 export const APP_RELEASED = '2027-01-01';
 
@@ -27,6 +27,20 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 };
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.22.1',
+    date: '2027-01-01',
+    title: 'Version in the title, one-click Windows install and public download links',
+    summary:
+      'The app window and browser tab title now shows MODUS - v1.22.1. The Windows package includes Install MODUS.cmd, a one-click install helper that copies MODUS to your user folder, adds Desktop and Start Menu shortcuts and opens the app without admin rights. Standalone copies now show direct Windows and Linux download links from the public GitHub Releases page in the Download page, even when that copy has no local packages. New packages use the CVGNetwork/modus-studio repository on GitHub as their public download page and online update feed. Anyone can download MODUS and run it free on their own PC. Local use needs no account, no access key and no server from the publisher; the app opens on 127.0.0.1. Updates are checked online from latest.json and verified with SHA-256. Limits: MODUS.exe is unsigned, so Windows SmartScreen may warn. FFmpeg is not bundled. Updates need internet access to GitHub.',
+    items: [
+      { kind: 'updated', text: 'App window and browser tab title shows MODUS - v<version> (for example MODUS - v1.22.1) instead of the studio name. The title reads the version from one source, so future releases update it automatically.' },
+      { kind: 'new', text: 'Windows one-click install helper: Install MODUS.cmd copies the package to %LOCALAPPDATA%\\Programs\\MODUS, adds Desktop and Start Menu shortcuts and starts the app. No admin rights are needed. MODUS.exe in the extracted folder still works as a portable app. Running Install MODUS.cmd on a new package keeps your data folder and .env.' },
+      { kind: 'updated', text: 'Download page in standalone copies: the Windows and Linux cards now show direct download links from the public GitHub Releases page when the packages are not stored in that copy. Installed copies no longer show "not built yet".' },
+      { kind: 'new', text: 'Packages for Windows and Linux use the public GitHub repository CVGNetwork/modus-studio as their default release page and online update feed (latest.json). Download → Updates (or tray → Check for updates) checks GitHub for a newer version.' },
+      { kind: 'updated', text: 'README has a short Download and install section at the top with direct links, steps for Windows and Linux and update notes.' },
+    ],
+  },
   {
     version: '1.22.0',
     date: '2027-01-01',

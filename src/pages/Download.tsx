@@ -100,31 +100,33 @@ type UpdateStatus = {
   download: UpdateDownloadState;
 };
 
-const PLATFORM_INFO: Record<string, { title: string; icon: any; badge: string; fallbackNotes: string; steps: string[]; directPath: string }> = {
+const PLATFORM_INFO: Record<string, { title: string; icon: any; badge: string; filename: string; fallbackNotes: string; steps: string[]; directPath: string }> = {
   windows: {
     title: 'Windows 10 / 11',
     icon: Monitor,
     badge: 'x64 · STANDALONE ZIP',
-    fallbackNotes: 'Standalone package with MODUS.exe (tray icon, own app window, background server, built-in updater), the Bun runtime, MODUS server, built web app, Sharp image engine and demo seed media. No installer and no admin rights are needed.',
+    filename: 'modus-windows-x64.zip',
+    fallbackNotes: 'Standalone package with MODUS.exe (tray icon, own app window, background server, built-in updater), Install MODUS.cmd for Desktop and Start Menu shortcuts, the Bun runtime, MODUS server, built web app, Sharp image engine and demo seed media. No admin rights are needed.',
     directPath: '/get/windows',
     steps: [
       'Press Download for Windows and wait for the ZIP file.',
       'Extract all files to a folder. Keep MODUS.exe, runtime, server and dist in the same folder.',
-      'Double-click MODUS.exe. It starts MODUS in its own app window and adds a tray icon (Open MODUS, Check for updates, Open data folder, Quit MODUS). Start MODUS.cmd is a console fallback. Windows SmartScreen may warn because the launcher is unsigned: choose More info → Run anyway if you trust the source.',
-      'The app opens http://127.0.0.1:8787/. First start creates the data folder and the demo workspace. For updates, open Download → Updates and set the update feed link from the publisher.',
+      'Easy install: double-click Install MODUS.cmd. It copies MODUS to %LOCALAPPDATA%\\Programs\\MODUS, adds Desktop and Start Menu shortcuts and starts the app. No admin rights are needed. Or double-click MODUS.exe to run from this folder; Start MODUS.cmd is a console fallback. Windows SmartScreen may warn because the launcher is unsigned: choose More info → Run anyway if you trust the source.',
+      'The app opens http://127.0.0.1:8787/. First start creates the data folder and the demo workspace. No account, no access key and no server from the publisher are needed for local use. Updates are checked online: open Download → Updates (or tray → Check for updates). The update feed is built into this package.',
     ],
   },
   linux: {
     title: 'Linux',
     icon: Terminal,
     badge: 'x86_64 · STANDALONE TAR.GZ',
+    filename: 'modus-linux-x64.tar.gz',
     fallbackNotes: 'Standalone tar.gz package with a start script that opens the browser, the built-in updater, the Bun runtime, MODUS server, built web app, Sharp libvips libraries and demo seed media. Works on x86_64 Linux with glibc or musl.',
     directPath: '/get/linux',
     steps: [
       'Press Download for Linux and wait for the tar.gz file.',
       'Run: tar -xzf modus-linux-x64.tar.gz && cd MODUS',
       'Run: bash start-modus.sh (or chmod +x start-modus.sh, then ./start-modus.sh). MODUS opens your browser when xdg-open is available.',
-      'First start creates the data folder and the demo workspace. After you install an update from Download → Updates, stop the server and run start-modus.sh again to apply it.',
+      'First start creates the data folder and the demo workspace. No account, no access key and no server from the publisher are needed for local use. After you install an update from Download → Updates, stop the server and run start-modus.sh again to apply it.',
     ],
   },
 };
@@ -446,6 +448,7 @@ export default function DownloadPage() {
               const info = PLATFORM_INFO[pid];
               const item = byPlatform(pid);
               const Icon = info.icon;
+              const publicFileUrl = publicBase ? `${publicBase}/${info.filename}` : '';
               return (
                 <section className="card card-pad dl-pkg" key={pid}>
                   <div className="dl-pkg-head">
@@ -454,7 +457,7 @@ export default function DownloadPage() {
                       <h3>MODUS for {info.title}</h3>
                       <div className="row gap-6 wrap">
                         <Badge tone="neutral">{info.badge}</Badge>
-                        {item && <Badge tone="green">v{version}</Badge>}
+                        {(item || publicBase) && <Badge tone="green">v{version}</Badge>}
                       </div>
                     </div>
                   </div>
@@ -491,6 +494,22 @@ export default function DownloadPage() {
                           <div className="row gap-6 wrap">{item.includes.map((x) => <span className="chip" key={x}>{x}</span>)}</div>
                         </div>
                       )}
+                    </>
+                  ) : publicFileUrl ? (
+                    <>
+                      <div className="dl-file-meta">
+                        <div><span>FILE</span><code>{info.filename}</code></div>
+                        <div><span>SOURCE</span><strong>GitHub Releases</strong></div>
+                        <div><span>32-BIT?</span><strong>64-bit only</strong></div>
+                      </div>
+                      <div className="dl-pkg-actions">
+                        <a className="btn btn-primary dl-btn-main" href={publicFileUrl} download={info.filename}>
+                          <Download size={15} />Download for {info.title}
+                        </a>
+                        <a className="btn btn-sm" href={publicShareUrl} target="_blank" rel="noreferrer" title="Open the public release page">
+                          <ExternalLink size={13} />Release page
+                        </a>
+                      </div>
                     </>
                   ) : (
                     <div className="dl-missing">
@@ -721,7 +740,7 @@ export default function DownloadPage() {
                 </InfoNote>
               )}
 
-              {releaseFiles.length > 0 && (
+              {releaseFiles.length > 0 && (data?.downloads?.length || 0) > 0 && (
                 <div className="dl-includes">
                   <span>RELEASE FILES TO UPLOAD TOGETHER</span>
                   <ul className="dl-file-list">
@@ -742,7 +761,11 @@ export default function DownloadPage() {
               )}
 
               <InfoNote tone="neutral" icon={<Info size={15} />}>
-                <strong>Honest limits:</strong> hosting, a domain name, code signing and automatic publishing are not included. A public link works only after you upload the files. <code>MODUS.exe</code> is unsigned, so Windows SmartScreen may show a warning. FFmpeg is still not bundled.
+                {publicBase ? (
+                  <><strong>Honest limits:</strong> new versions are published by the MODUS maintainer on the release page above; this copy checks the update feed for them. <code>MODUS.exe</code> is unsigned, so Windows SmartScreen may show a warning. FFmpeg is still not bundled.</>
+                ) : (
+                  <><strong>Honest limits:</strong> hosting, a domain name, code signing and automatic publishing are not included. A public link works only after you upload the files. <code>MODUS.exe</code> is unsigned, so Windows SmartScreen may show a warning. FFmpeg is still not bundled.</>
+                )}
               </InfoNote>
             </div>
           </section>

@@ -28,7 +28,7 @@ import { APP_VERSION } from '../src/lib/changelog';
 import { startSystemMediaWatch, getDeviceMediaStatus, getDeviceNowPlaying } from './system-media';
 import { StreamError, streamWebSocket, handleStreamUpgrade, getStreamStatus, startStreamSession, stopStreamSession } from './stream';
 import { getStreamPluginCatalog, clearStreamPluginCache } from './streamPlugins';
-import { getUpdateStatus, getConfiguredFeedUrl, checkForUpdates, setUpdateFeed, startUpdateDownload, armUpdateInstall, discardPendingUpdate, scheduleUpdateCheck } from './updater';
+import { getUpdateStatus, getConfiguredFeedUrl, getPublicBaseUrl, checkForUpdates, setUpdateFeed, startUpdateDownload, armUpdateInstall, discardPendingUpdate, scheduleUpdateCheck } from './updater';
 import { pluginCatalog, installPlugin, uninstallPlugin, togglePlugin, savePluginSettings, setPluginDirs, checkPluginUpdates, pluginSdkBundle, validateManifest as validatePluginManifest } from './videoPlugins';
 import { listMusicProviders, listMusicHistory, updateMusicProvider, testMusicProvider, validateMusicAiInput, assertProviderCanGenerate, resolveStemProvider } from './musicAi';
 import { scanMusicPlugins, getMusicPluginPaths, setMusicPluginPaths, getMusicPluginSdk } from './musicPlugins';
@@ -334,13 +334,13 @@ async function downloadsPayload() {
       directUrl: f.platformId ? `/get/${f.platformId}` : '',
     });
   }
-  const publicBaseUrl = (process.env.MODUS_DOWNLOAD_BASE_URL || process.env.MODUS_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  const publicBaseUrl = getPublicBaseUrl();
   // GitHub Releases asset URLs end in /releases/<tag-or-latest>/download. The files
   // resolve under that base, but people should get the release page as the share link.
   const ghRelease = publicBaseUrl.match(/^(https:\/\/github\.com\/[^/]+\/[^/]+)\/releases\/(?:latest\/download|download\/[^/]+)$/i);
   const publicShareUrl = ghRelease ? `${ghRelease[1]}/releases/latest` : publicBaseUrl;
   const latestFeedFile = join(DOWNLOAD_DIR, 'latest.json');
-  const releaseFiles = [
+  const releaseFiles = downloads.length === 0 ? [] : [
     {
       filename: 'latest.json',
       label: 'Update feed and release notes',

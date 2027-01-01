@@ -166,7 +166,7 @@ async function buildWindowsLauncher(outExe: string): Promise<boolean> {
 
 function packageReadme(platform: 'windows' | 'linux'): string {
   const start = platform === 'windows'
-    ? 'Double-click MODUS.exe (recommended), or double-click Start MODUS.cmd as a console fallback.'
+    ? 'Quick install: double-click Install MODUS.cmd. It copies MODUS to %LOCALAPPDATA%\\Programs\\MODUS, adds Desktop and Start Menu shortcuts and starts the app. No admin rights are needed. Or double-click MODUS.exe to run from this folder (recommended for a portable copy), or Start MODUS.cmd as a console fallback.'
     : 'Run: bash start-modus.sh   (or chmod +x start-modus.sh && ./start-modus.sh). MODUS opens your browser when xdg-open is available.';
   const dataPath = platform === 'windows' ? 'data\\' : 'data/';
   const envLine = platform === 'windows' ? 'notepad .env' : 'nano .env';
@@ -189,7 +189,7 @@ With Start MODUS.cmd or on Linux, keep the server window open; press Ctrl+C or
 close the window to stop the server.
 The first start creates the "${dataPath}" folder and the demo workspace.
 Your projects, uploads, settings and backups are stored there.
-
+${platform === 'windows' ? 'If you used Install MODUS.cmd, the app is in %LOCALAPPDATA%\\Programs\\MODUS (tray menu > Open data folder opens its data folder). To update an installed copy, extract the new package and run Install MODUS.cmd again; your data folder and .env stay in place.\n' : ''}
 Windows SmartScreen may warn about MODUS.exe because it is a new unsigned app.
 Choose More info > Run anyway if you trust the source of this package.
 
@@ -281,9 +281,11 @@ a running studio.
 UPDATES
 -------
 MODUS can update itself from an update feed named latest.json. The feed lists
-the current version, release notes and each package SHA-256 hash. Your package
-ships with the built-in updater. An update feed is used from the first of these
-that is set:
+the current version, release notes and each package SHA-256 hash. New packages
+ship with the public MODUS update feed built in, so Check for updates works on
+first start. Internet access is needed only for the update check and download.
+Your package ships with the built-in updater. An update feed is used from the
+first of these that is set:
   - an update feed URL saved on the Download page (Updates section),
   - MODUS_UPDATE_URL in .env,
   - the default feed stored in this package when the publisher built it with a feed.
@@ -401,12 +403,15 @@ MODUS_HOST=127.0.0.1
 # Optional custom data folder. Default: ./data
 # MODUS_DATA_DIR=
 
-# Update feed URL. Remote URLs must use https. Leave empty until releases are hosted.
-# MODUS_UPDATE_URL=https://example.com/modus/latest.json
+# Optional update feed override. Remote URLs must use https.
+# Packages built for release already have the public update feed built in.
+# MODUS_UPDATE_URL=https://github.com/CVGNetwork/modus-studio/releases/latest/download/latest.json
 
-# Public folder URL that holds the release files (shown as the shareable download link).
-# MODUS_DOWNLOAD_BASE_URL=https://example.com/modus
+# Optional public folder that holds the release files (shown as the shareable download link).
+# MODUS_DOWNLOAD_BASE_URL=https://github.com/CVGNetwork/modus-studio/releases/latest/download
 `;
+
+const WIN_INSTALL_CMD = `@echo off\r\nsetlocal\r\ntitle MODUS Studio Setup\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-modus.ps1"\r\nif errorlevel 1 (\r\n  echo.\r\n  pause\r\n)\r\n`;
 
 function copyProjectFiles(target: string) {
   for (const dir of ['dist', 'server', 'seed']) {
@@ -475,6 +480,10 @@ async function stagePackage(platform: 'windows' | 'linux'): Promise<string> {
   if (platform === 'windows') {
     writeFileSync(join(pkgDir, 'Start MODUS.cmd'), WIN_START_CMD);
     writeFileSync(join(pkgDir, 'start-modus.cmd'), WIN_START_CMD);
+    const installPs1 = join(ROOT, 'packaging', 'install-modus.ps1');
+    if (!existsSync(installPs1)) throw new Error('Missing packaging/install-modus.ps1.');
+    copyFileSync(installPs1, join(pkgDir, 'install-modus.ps1'));
+    writeFileSync(join(pkgDir, 'Install MODUS.cmd'), WIN_INSTALL_CMD);
     await buildWindowsLauncher(join(pkgDir, 'MODUS.exe'));
   } else {
     const sh = join(pkgDir, 'start-modus.sh');
@@ -528,12 +537,12 @@ async function main() {
       sha256,
       minOs: spec.minOs,
       notes: spec.platform === 'windows'
-        ? 'Standalone package with MODUS.exe (tray icon, own app window, background server, built-in updater), the Bun runtime, MODUS server, built web app, Sharp image engine and demo seed media. No installer and no admin rights are needed.'
+        ? 'Standalone package with MODUS.exe (tray icon, own app window, background server, built-in updater), Install MODUS.cmd for Desktop and Start Menu shortcuts, the Bun runtime, MODUS server, built web app, Sharp image engine and demo seed media. No admin rights are needed.'
         : 'Standalone tar.gz package with a start script that opens the browser, the built-in updater, the Bun runtime, MODUS server, built web app, Sharp libvips libraries and demo seed media. Works on x86_64 Linux with glibc or musl.',
       requirements: spec.minOs,
-      launch: spec.platform === 'windows' ? 'MODUS.exe' : 'bash start-modus.sh',
+      launch: spec.platform === 'windows' ? 'Install MODUS.cmd or MODUS.exe' : 'bash start-modus.sh',
       includes: spec.platform === 'windows'
-        ? ['MODUS.exe launcher', 'Built-in updater', 'Bun runtime', 'MODUS server', 'Built web app', 'Sharp image engine', 'Demo seed media']
+        ? ['MODUS.exe launcher', 'Install MODUS.cmd shortcuts helper', 'Built-in updater', 'Bun runtime', 'MODUS server', 'Built web app', 'Sharp image engine', 'Demo seed media']
         : ['Auto-start script', 'Built-in updater', 'Bun runtime', 'MODUS server', 'Built web app', 'Sharp image engine', 'Demo seed media'],
     });
   }

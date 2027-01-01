@@ -10,7 +10,22 @@ It runs as a real application on your computer: a Bun server, a React front end,
 
 New here? Open **How-to Guides** in the top command deck under **Studio → How-to Guides** (`/guides`). It has step-by-step guides for every studio, long recordings, AI editing, music tools, platform connections and troubleshooting.
 
-**Install from this repository:** clone it and follow [Quick start](#quick-start) (`bun install`, then `bun run build` and `bun run start`). This repository includes the source, assets and the built `dist/` web app. Ready Windows and Linux packages are on the [MODUS Studio releases page](https://github.com/twitchtvchemicalvalleygaming-source/modus-studio/releases/latest).
+---
+
+## Download and install — free for everyone
+
+Download the standalone app for your own PC. No account, no access key and no server from the publisher are needed. MODUS runs only on your computer.
+
+| Platform | Download | First start |
+| --- | --- | --- |
+| Windows 10 / 11 (64-bit) | **[modus-windows-x64.zip](https://github.com/CVGNetwork/modus-studio/releases/latest/download/modus-windows-x64.zip)** (about 100 MB) | Extract the ZIP. Open the `MODUS` folder. Double-click **`Install MODUS.cmd`** (adds Desktop and Start Menu shortcuts) or **`MODUS.exe`** (runs from the folder). |
+| Linux (x86_64) | **[modus-linux-x64.tar.gz](https://github.com/CVGNetwork/modus-studio/releases/latest/download/modus-linux-x64.tar.gz)** (about 104 MB) | Run `tar -xzf modus-linux-x64.tar.gz`, then `cd MODUS`, then `bash start-modus.sh`. |
+
+- **Stays local:** MODUS opens at `http://127.0.0.1:8787/` on your computer. Sharing is off by default. No server from the publisher is used.
+- **Free updates:** open **Download → Updates** (or tray → **Check for updates**). New packages come from the [Releases page](https://github.com/CVGNetwork/modus-studio/releases/latest) through the online `latest.json` update feed and are checked with SHA-256. Your projects, files and settings stay in your `data` folder.
+- **Limits:** `MODUS.exe` is unsigned, so Windows SmartScreen may show a warning (choose **More info → Run anyway**). FFmpeg is not included. [All releases](https://github.com/CVGNetwork/modus-studio/releases) · [Update feed](https://github.com/CVGNetwork/modus-studio/releases/latest/download/latest.json)
+
+**Run from source instead:** clone this repository and follow [Quick start](#quick-start) (`bun install`, then `bun run build` and `bun run start`).
 
 ---
 
@@ -70,7 +85,7 @@ Open **Studio → Download** (`/download`) for packages, network addresses, acce
 
 | Item | What it is |
 | --- | --- |
-| `downloads/modus-windows-x64.zip` | Standalone Windows 10 / 11 x64 package (about 100 MB): `MODUS.exe` launcher (tray icon, own app window, hidden server, applies updates), Bun 1.5.0 runtime, MODUS server, built `dist` app, Sharp for Windows, seed media, `Start MODUS.cmd` fallback, `runtime/apply-update.ts` and a README. No installer or admin rights. |
+| `downloads/modus-windows-x64.zip` | Standalone Windows 10 / 11 x64 package (about 100 MB): `Install MODUS.cmd` + `install-modus.ps1` easy installer (copies to `%LOCALAPPDATA%\Programs\MODUS`, adds Desktop and Start Menu shortcuts), `MODUS.exe` launcher (tray icon, own app window, hidden server, applies updates), Bun 1.5.0 runtime, MODUS server, built `dist` app, Sharp for Windows, seed media, `Start MODUS.cmd` fallback, `runtime/apply-update.ts` and a README. No admin rights needed. |
 | `downloads/modus-linux-x64.tar.gz` | Standalone Linux x86_64 package (about 104 MB, glibc or musl): `start-modus.sh` (applies updates, opens the browser when `xdg-open` exists), Bun 1.5.0 runtime, MODUS server, built `dist` app, Sharp libvips for Linux, seed media and a README. |
 | `downloads/latest.json` | Update feed: version, release notes, file names, sizes and SHA-256 hashes. Installed copies read this file to find updates. |
 | `downloads/RELEASE.txt` | Upload checklist and SHA-256 list for publishing the release files. |
@@ -81,9 +96,9 @@ Run `bun run downloads:build` after `bun run build` to rebuild the packages, `do
 
 ### Standalone app, updates and a public link
 
-On Windows, the user extracts the ZIP and double-clicks **`MODUS.exe`**. It starts the server hidden, opens MODUS in its own Edge or Chrome app window and shows a tray icon (Open MODUS, Check for updates, Open data folder, Quit MODUS). `Start MODUS.cmd` still works as a console fallback. On Linux the user runs `bash start-modus.sh`.
+On Windows, the user extracts the ZIP and double-clicks **`Install MODUS.cmd`** for a one-click install (copies to `%LOCALAPPDATA%\Programs\MODUS`, adds Desktop and Start Menu shortcuts and starts the app; no admin rights; keeps `data` and `.env` on reinstall), or double-clicks **`MODUS.exe`** to run from the extracted folder. `MODUS.exe` starts the server hidden, opens MODUS in its own Edge or Chrome app window and shows a tray icon (Open MODUS, Check for updates, Open data folder, Quit MODUS). `Start MODUS.cmd` still works as a console fallback. On Linux the user runs `bash start-modus.sh`.
 
-**Updates:** open **Download → Updates** (or tray → Check for updates). Set the update feed URL (`latest.json`), press **Check for updates**, then **Download update**. The server streams the package to `data/updates`, checks its size and SHA-256, and shows **Install and restart** when it is verified. With `MODUS.exe` running, MODUS closes, applies the update and reopens the app window. With `Start MODUS.cmd` or Linux, stop the server and start MODUS again; `runtime/apply-update.ts` (or `MODUS.exe`) applies the pending update before the server starts. Updates replace only app code and assets (`server`, `dist`, `node_modules`, `seed`, `plugins`, `src`, docs) and never overwrite `data/`, `.env`, `runtime/`, `MODUS.exe` or the start scripts. A package that fails verification is not applied.
+**Updates:** new packages have the public update feed built in, so open **Download → Updates** (or tray → Check for updates) and press **Check for updates**, then **Download update**. For a custom feed, paste the `latest.json` link first. The server streams the package to `data/updates`, checks its size and SHA-256, and shows **Install and restart** when it is verified. With `MODUS.exe` running, MODUS closes, applies the update and reopens the app window. With `Start MODUS.cmd` or Linux, stop the server and start MODUS again; `runtime/apply-update.ts` (or `MODUS.exe`) applies the pending update before the server starts. Updates replace only app code and assets (`server`, `dist`, `node_modules`, `seed`, `plugins`, `src`, docs) and never overwrite `data/`, `.env`, `runtime/`, `MODUS.exe` or the start scripts. A package that fails verification is not applied.
 
 **Publishing a public link:** MODUS does not host files for you. Upload `downloads/modus-windows-x64.zip`, `downloads/modus-linux-x64.tar.gz` and `downloads/latest.json` together to any HTTPS static host or to GitHub Releases (keep `latest.json` at a stable URL; relative file URLs in `latest.json` resolve next to it), then set in the host `.env`:
 
@@ -92,7 +107,7 @@ MODUS_DOWNLOAD_BASE_URL=https://your-host/modus
 MODUS_UPDATE_URL=https://your-host/modus/latest.json
 ```
 
-For GitHub Releases, use the repository's latest release folder as the base: `MODUS_DOWNLOAD_BASE_URL=https://github.com/OWNER/REPO/releases/latest/download` and `MODUS_UPDATE_URL=https://github.com/OWNER/REPO/releases/latest/download/latest.json` (the Download page shows the release page as the share link).
+For GitHub Releases, use the repository's latest release folder as the base: `MODUS_DOWNLOAD_BASE_URL=https://github.com/OWNER/REPO/releases/latest/download` and `MODUS_UPDATE_URL=https://github.com/OWNER/REPO/releases/latest/download/latest.json` (the Download page shows the release page as the share link). The v1.22.1 packages are built with `https://github.com/CVGNetwork/modus-studio/releases/latest/download` as the base and feed. Standalone copies without local packages show direct Windows and Linux download links from this public base on the Download page.
 
 Restart MODUS. The Download page then shows the public share link, direct file links and feed URL, and the tray **Check for updates** finds new versions. Rebuild the packages with `MODUS_UPDATE_URL` (or `MODUS_DOWNLOAD_BASE_URL`) set in the build environment: the builder writes `update-defaults.json` into each package, so new installs check that feed automatically with no extra setup. A saved feed URL on Download → Updates overrides `.env` and the packaged default. The `MODUS.exe` launcher is unsigned, so Windows SmartScreen may show a warning until you sign the executable.
 
@@ -193,7 +208,7 @@ These features are implemented and run on this computer with the bundled server 
 - **Standalone packages and built-in updates** — the Windows package launches from `MODUS.exe` (hidden server, own Edge/Chrome app window, tray icon with Open, Check for updates, Open data folder, Quit; single instance; reuses a running server). The updater checks a `latest.json` feed (`MODUS_UPDATE_URL` or a saved URL in Download → Updates), compares versions, streams the platform package with progress, verifies size and SHA-256, stages it in `data/updates`, and applies it on restart (automatic with `MODUS.exe`; next start with `Start MODUS.cmd` or Linux). Only app code and assets are replaced; `data/`, `.env`, `runtime/`, `MODUS.exe` and start scripts stay. API: `GET /api/update/status`, `POST /api/update/check`, `PUT /api/update/feed`, `POST /api/update/download`, `POST /api/update/install`, `DELETE /api/update/pending`. Hosting is not included: the publisher uploads the release files to an HTTPS host and sets `MODUS_DOWNLOAD_BASE_URL` and `MODUS_UPDATE_URL`. `MODUS.exe` is unsigned, so SmartScreen may warn.
 - **Download page and network access** — Studio → Download lists standalone Windows 10 / 11 x64 and Linux x86_64 packages with size, SHA-256, included parts and start steps, an Updates center (feed URL, check, download progress, install, discard, release notes), a public share-link and release-files checklist, plus dedicated links (`/get/windows`, `/get/linux`, `/api/downloads`) and the network addresses to open MODUS from other devices. `MODUS_HOST=0.0.0.0` shares the studio on the LAN and `MODUS_ACCESS_KEY` protects non-loopback and tunnel requests with a login page, constant-time key check, 30-day HttpOnly cookie and per-browser lock (`/remote-logout`). Same-host LAN and tunnel origins are accepted for writes; other origins stay blocked.
 - **MODUS face logo** — the white and red face artwork is the brand mark in the top command deck, mobile navigation drawer, pop-out window bar and loading splash. The same artwork supplies the browser favicon, the touch icon and the remote access login page logo. It is a resized copy of the supplied image (512 px face mark, 64 px favicon, 180 px touch icon) in a rounded dark tile.
-- **What's New** — top-bar tab with the current version (v1.22.0), a MODUS meaning strip (Modular, Operations, Design, Utility, System) and the full update log: new, fixed and updated items for every release, with filters.
+- **What's New** — top-bar tab with the current version (v1.22.1), a MODUS meaning strip (Modular, Operations, Design, Utility, System) and the full update log: new, fixed and updated items for every release, with filters.
 - **How-to Guides** — in-app, searchable guides with step-by-step instructions covering every studio, long recordings, recording imports, AI Edit, music and audio tools, Streaming Studio (including filters, Studio Mode, widgets and multistreaming), local AI setup, platform connections, project versions and backups, and troubleshooting.
 - **Render Center** — live job queue with progress, elapsed time, errors, cancel queued jobs, delete finished records, retry failed jobs and output links. Running jobs interrupted by a restart are re-queued on server start.
 - **Projects and Asset Library** — projects with cover, type, status, accent, version history and restore; asset library with upload, search, type/project/folder filters, sorting, tags, folders, bulk move/delete, duplicate, asset versions with restore, metadata view and links into the right studio.

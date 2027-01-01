@@ -19,8 +19,10 @@ import './styles/proimage.css';
 import './styles/videopro.css';
 import './styles/media-nav.css';
 import { initAppearance } from './lib/appearance';
+import { APP_VERSION } from './lib/changelog';
 
 initAppearance();
+document.title = `MODUS - v${APP_VERSION}`;
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
