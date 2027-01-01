@@ -2,7 +2,7 @@
 // The server (/api/system, /api/settings) and the client (sidebar, Settings,
 // What's New page) all read the version from here.
 
-export const APP_VERSION = '1.32.0';
+export const APP_VERSION = '1.33.0';
 export const APP_VERSION_SHORT = APP_VERSION.split('.').slice(0, 2).join('.');
 export const APP_RELEASED = '2027-01-01';
 
@@ -27,6 +27,19 @@ export const CHANGE_KIND_LABEL: Record<ChangeKind, string> = {
 };
 
 export const CHANGELOG: Release[] = [
+  {
+    version: '1.33.0',
+    date: '2027-01-01',
+    title: 'GitHub Download Tracking: Real Download Counts on Download & Updates',
+    summary:
+      'Download & Updates now shows real MODUS download counts read from the public GitHub Releases API. The new GitHub download counts card shows package downloads (Setup.exe, ZIP and Linux package), all release asset downloads, latest release download totals, releases tracked, a file-by-file breakdown for the latest release and a table of downloads for every published release with links to GitHub. MODUS saves the last result on this computer so the counts still show when GitHub is offline or the public API limit is reached, and saves one local count per day to show growth since tracking started. Use Refresh counts to read GitHub again (limited to one refresh each 20 seconds). Limits: counts come from GitHub Releases only, so files downloaded from other places are not counted; GitHub counts every asset download, including update feed files latest.json and manifest.json, which are shown separately from package downloads; unauthenticated GitHub API requests are limited to 60 per hour per network address and may be shared with other apps on the same network; daily history starts on the first day this version is used and stays in this browser; the table reads the latest 100 published releases from GitHub.',
+    items: [
+      { kind: 'new', text: 'GitHub download counts card on Download & Updates: package downloads, all asset downloads, latest release downloads, releases tracked, file-by-file downloads for the latest release and a release-by-release table. Each release tag and file links to GitHub Releases.' },
+      { kind: 'new', text: 'Saved count cache and daily history: the last GitHub result stays in local storage for offline or rate-limited use, and one count per day is kept to show growth since tracking started.' },
+      { kind: 'new', text: 'Refresh counts button reads GitHub on demand, with a 20 second cooldown and a clear message when GitHub\'s public API limit is used up.' },
+      { kind: 'updated', text: 'README and version updated for v1.33.0. Package downloads count Setup.exe, ZIP and Linux packages only; update feed files latest.json and manifest.json are counted separately.' },
+    ],
+  },
   {
     version: '1.32.0',
     date: '2027-01-01',

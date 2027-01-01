@@ -109,3 +109,48 @@
   .dl-file-meta { grid-template-columns: 1fr 1fr; }
   .dl-btn-main { min-width: 0; width: 100%; }
 }
+
+/* GitHub download counts */
+.dl-count-card { gap: 13px; }
+.dl-count-refresh { margin-left: auto; flex-shrink: 0; }
+.dl-count-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.dl-count-kpi { display: flex; flex-direction: column; gap: 5px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(10, 10, 10, 0.5); min-width: 0; }
+.dl-count-kpi.primary { border-color: var(--accent-line); background: var(--accent-soft); }
+.dl-count-kpi span { font-family: var(--font-mono); font-size: 8px; font-weight: 600; letter-spacing: 0.12em; color: var(--dim); }
+.dl-count-kpi strong { font-family: var(--font-display); font-size: 26px; line-height: 1; color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dl-count-kpi.primary strong { color: var(--accent-2, var(--accent)); }
+.dl-count-kpi em { font-style: normal; font-size: 10.5px; color: var(--muted); line-height: 1.35; }
+.dl-count-subhead { display: flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 9px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 7px; }
+.dl-count-subhead svg { color: var(--accent); }
+.dl-count-assets { display: flex; flex-direction: column; }
+.dl-count-file-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 7px; }
+.dl-count-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(10, 10, 10, 0.4); color: var(--text-2); text-decoration: none; min-width: 0; }
+.dl-count-file:hover { border-color: var(--accent-line); color: #fff; }
+.dl-count-file code { font-family: var(--font-mono); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.dl-count-file span { font-family: var(--font-mono); font-size: 10px; color: var(--accent-2, var(--accent)); white-space: nowrap; }
+.dl-count-releases { display: flex; flex-direction: column; }
+.dl-count-table { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: rgba(10, 10, 10, 0.35); }
+.dl-count-row { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(160px, 1.4fr) 100px 100px; gap: 10px; align-items: center; padding: 8px 11px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--text-2); }
+.dl-count-row:last-child { border-bottom: 0; }
+.dl-count-row.dl-count-head { font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); background: rgba(255, 255, 255, 0.025); }
+.dl-count-row strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dl-count-tag { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dl-count-tag a { font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; color: var(--accent-2, var(--accent)); text-decoration: none; }
+.dl-count-tag a:hover { color: #fff; }
+.dl-count-row .badge { font-size: 8px; padding: 1px 5px; }
+.dl-count-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 10.5px; color: var(--muted); }
+.dl-count-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.dl-count-meta svg { color: var(--accent-2, var(--accent)); flex-shrink: 0; }
+.dl-count-note { font-size: 10.5px; line-height: 1.5; color: var(--dim); }
+.dl-count-card .dl-card-head code { font-family: var(--font-mono); font-size: 10.5px; color: var(--text); }
+@media (max-width: 1000px) {
+  .dl-count-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .dl-count-card .dl-card-head { flex-wrap: wrap; }
+  .dl-count-refresh { margin-left: 0; }
+  .dl-count-row { grid-template-columns: minmax(100px, 1fr) 70px 80px; gap: 8px; }
+  .dl-count-row.dl-count-head { display: none; }
+  .dl-count-row > span:nth-child(2) { display: none; }
+  .dl-count-row strong { text-align: right; }
+}

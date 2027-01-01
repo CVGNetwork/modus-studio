@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download, Monitor, Copy, Check, RefreshCw, ShieldCheck, ExternalLink, Info,
-  ArrowRight, Package, Power, Trash2, Globe,
+  ArrowRight, Package, Power, Trash2, Globe, BarChart3, TrendingUp, Clock,
 } from 'lucide-react';
 import { PageHeader, Badge, InfoNote, Spinner } from '../components/ui';
 import { api } from '../lib/api';
 import { useToast } from '../lib/store';
 import {
-  GITHUB_INSTALLER_URL, GITHUB_RELEASE_URL, GITHUB_FEED_URL,
+  GITHUB_OWNER, GITHUB_REPO, GITHUB_INSTALLER_URL, GITHUB_RELEASE_URL, GITHUB_FEED_URL,
 } from '../lib/release';
+import {
+  assetKindLabel, fetchGitHubDownloads, readCachedGitHubDownloads, readGitHubDownloadHistory,
+  type GitHubDownloadHistoryPoint, type GitHubDownloadStats,
+} from '../lib/githubDownloads';
 import '../styles/download.css';
 
 type UpdateCheck = {
@@ -84,6 +88,11 @@ function formatDate(iso?: string | null): string {
   return d.toLocaleString();
 }
 
+function formatCount(n: number): string {
+  if (!Number.isFinite(n)) return '0';
+  return Math.max(0, Math.round(n)).toLocaleString();
+}
+
 // Older servers may not send newer update fields; fill safe defaults so the page still renders.
 function normalizeUpdateStatus(s: UpdateStatus | null): UpdateStatus | null {
   if (!s) return s;
@@ -104,6 +113,38 @@ export default function DownloadPage() {
   const [copied, setCopied] = useState('');
   const [installResult, setInstallResult] = useState<{ autoRestart: boolean; message: string; version: string } | null>(null);
   const chainInstallRef = useRef(false);
+  const [gh, setGh] = useState<GitHubDownloadStats | null>(() => readCachedGitHubDownloads());
+  const [ghHistory, setGhHistory] = useState<GitHubDownloadHistoryPoint[]>(() => readGitHubDownloadHistory());
+  const [ghBusy, setGhBusy] = useState(false);
+  const [ghError, setGhError] = useState('');
+  const ghLastRequestRef = useRef(0);
+
+  const loadDownloads = useCallback(async (force: boolean) => {
+    if (force && Date.now() - ghLastRequestRef.current < 20000) {
+      toast.info('Download counts were refreshed a moment ago. Try again in a few seconds.');
+      return;
+    }
+    if (force) ghLastRequestRef.current = Date.now();
+    setGhBusy(true);
+    setGhError('');
+    try {
+      const res = await fetchGitHubDownloads({ force });
+      setGh(res.stats);
+      setGhHistory(res.history);
+      if (res.error) {
+        setGhError(res.error);
+        if (force) toast.error(res.error);
+      } else if (force) {
+        toast.success('GitHub download counts refreshed.');
+      }
+    } catch (e: any) {
+      const message = String(e?.message || 'Could not read download counts from GitHub.');
+      setGhError(message);
+      if (force) toast.error(message);
+    } finally {
+      setGhBusy(false);
+    }
+  }, [toast]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -119,6 +160,7 @@ export default function DownloadPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { void loadDownloads(false); }, [loadDownloads]);
 
   // Follow a download until the server finishes verifying the package, then install it.
   useEffect(() => {
@@ -257,6 +299,10 @@ export default function DownloadPage() {
   const updateAvailable = Boolean(updatePending || upd?.download?.busy || (upd?.check?.available && upd?.check?.file));
   const latestVersion = updatePending?.version || upd?.download?.version || upd?.check?.latestVersion || '';
   const platformLabel = upd?.platform === 'windows' ? 'WINDOWS' : upd?.platform === 'linux' ? 'LINUX' : 'DESKTOP';
+  const ghFirst = ghHistory[0];
+  const ghSince = gh && ghFirst && ghHistory.length > 1
+    ? `Since ${new Date(ghFirst.at).toLocaleDateString()}: +${formatCount(Math.max(0, gh.totals.downloads - ghFirst.downloads))} all assets, +${formatCount(Math.max(0, gh.totals.packageDownloads - ghFirst.packageDownloads))} packages.`
+    : (gh ? 'The first daily count is saved on this computer.' : '');
 
   return (
     <div className="page dl-page">
@@ -328,6 +374,97 @@ export default function DownloadPage() {
           <InfoNote tone="amber" icon={<Info size={15} />}>
             <strong>Browser limit:</strong> a browser cannot open a download by itself, so open <code>MODUS-Setup.exe</code> once after it saves. <code>MODUS-Setup.exe</code> and <code>MODUS.exe</code> are unsigned, so Windows SmartScreen may show a warning: choose More info → Run anyway if you trust the source.
           </InfoNote>
+        </section>
+
+        <section className="card card-pad dl-card dl-count-card" aria-label="GitHub download counts">
+          <div className="dl-card-head">
+            <span className="dl-ic"><BarChart3 size={16} /></span>
+            <div>
+              <h2>GitHub download counts</h2>
+              <p>Real download totals from GitHub Releases for <code>{GITHUB_OWNER}/{GITHUB_REPO}</code>. GitHub counts each file download.</p>
+            </div>
+            <button type="button" className="btn btn-sm dl-count-refresh" onClick={() => void loadDownloads(true)} disabled={ghBusy}>
+              {ghBusy ? <Spinner size={13} /> : <RefreshCw size={14} />}Refresh counts
+            </button>
+          </div>
+
+          {ghError && <InfoNote tone="amber" icon={<Info size={15} />}>{ghError}</InfoNote>}
+          {!gh && ghBusy && (
+            <div className="visual-loading"><Spinner size={16} /><span>Reading download counts from GitHub…</span></div>
+          )}
+          {!gh && !ghBusy && (
+            <div className="dl-update-actions">
+              <button type="button" className="btn btn-sm" onClick={() => void loadDownloads(true)}><RefreshCw size={14} />Load download counts</button>
+            </div>
+          )}
+
+          {gh && (
+            <>
+              <div className="dl-count-kpis">
+                <div className="dl-count-kpi primary">
+                  <span>PACKAGE DOWNLOADS</span>
+                  <strong>{formatCount(gh.totals.packageDownloads)}</strong>
+                  <em>Setup.exe, ZIP and Linux package</em>
+                </div>
+                <div className="dl-count-kpi">
+                  <span>ALL ASSET DOWNLOADS</span>
+                  <strong>{formatCount(gh.totals.downloads)}</strong>
+                  <em>Includes {formatCount(gh.totals.feedDownloads)} update feed downloads</em>
+                </div>
+                <div className="dl-count-kpi">
+                  <span>LATEST RELEASE</span>
+                  <strong>{formatCount(gh.totals.latestDownloads)}</strong>
+                  <em>{gh.totals.latestVersion ? `v${gh.totals.latestVersion} · ${formatCount(gh.totals.latestPackageDownloads)} package downloads` : 'No published release'}</em>
+                </div>
+                <div className="dl-count-kpi">
+                  <span>RELEASES TRACKED</span>
+                  <strong>{formatCount(gh.totals.releases)}</strong>
+                  <em>Published releases on GitHub</em>
+                </div>
+              </div>
+
+              {gh.latestRelease && gh.latestRelease.assets.length > 0 && (
+                <div className="dl-count-assets">
+                  <div className="dl-count-subhead"><Package size={13} />Latest release v{gh.latestRelease.version} · files</div>
+                  <div className="dl-count-file-grid">
+                    {gh.latestRelease.assets.map((a) => (
+                      <a key={a.name} className="dl-count-file" href={a.downloadUrl} target="_blank" rel="noreferrer" title={`${assetKindLabel(a.kind)} · open ${a.name} on GitHub Releases`}>
+                        <code>{a.name}</code>
+                        <span>{formatCount(a.downloads)} download{a.downloads === 1 ? '' : 's'}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {gh.releases.length > 0 && (
+                <div className="dl-count-releases">
+                  <div className="dl-count-subhead"><TrendingUp size={13} />Download counts by release</div>
+                  <div className="dl-count-table" role="table" aria-label="GitHub downloads by release">
+                    <div className="dl-count-row dl-count-head" role="row"><span>Release</span><span>Published</span><span>Packages</span><span>All files</span></div>
+                    {gh.releases.slice(0, 10).map((r) => (
+                      <div className="dl-count-row" role="row" key={r.id}>
+                        <span className="dl-count-tag">
+                          <a href={r.htmlUrl} target="_blank" rel="noreferrer" title={`Open ${r.tag} on GitHub Releases`}>{r.tag}</a>
+                          {r.version === gh.totals.latestVersion && <Badge tone="green">LATEST</Badge>}
+                          {r.prerelease && <Badge tone="amber">PRE</Badge>}
+                        </span>
+                        <span>{formatDate(r.publishedAt)}</span>
+                        <strong>{formatCount(r.packageDownloads)}</strong>
+                        <strong>{formatCount(r.downloads)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="dl-count-meta">
+                <span><Clock size={12} />{gh.source === 'github' ? 'Read from GitHub' : 'Saved copy'} · {formatDate(gh.fetchedAt)}</span>
+                {ghSince && <span>{ghSince}</span>}
+              </div>
+              <p className="dl-count-note">GitHub counts every download of each release file. Package downloads count only Setup.exe, ZIP and Linux packages. Update feed downloads are latest.json and manifest.json. MODUS keeps the last result on this computer.</p>
+            </>
+          )}
         </section>
 
         <section id="updates" className="card card-pad dl-card dl-update-card">
